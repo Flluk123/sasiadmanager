@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      5.2.0
+// @version      5.3.0
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -39,11 +39,12 @@
     tintOrnaments: true, // przebarwianie ozdób gry na kolor akcentu
     lootlog: true,       // kolorowanie okien Lootloga
     hudLayout: 'classic',// 'classic' = HUD gry, 'card' = Karta postaci
+    slotScale: 1.3,      // wielkość slotów 1–8 na dole (tylko układ "Karta postaci")
   };
 
   const HUD_LAYOUTS = [
     { id: 'classic', name: 'Klasyczny', desc: 'Kula życia i paski gry na dole mapy' },
-    { id: 'card',    name: 'Karta postaci', desc: 'Strój i paski Życie / Doświadczenie / Wyczerpanie nad statystykami' },
+    { id: 'card',    name: 'Karta postaci', desc: 'Karta nad statystykami, płaski górny panel i ikony, większe sloty' },
   ];
 
   const PRESETS = [
@@ -703,6 +704,77 @@
   .mm-hud.mm-hud-low .mm-hud-hp > i { animation: mm-hud-pulse 1s ease-in-out infinite; }
   @keyframes mm-hud-pulse { 50% { filter: brightness(1.6); } }
 
+  /* ---------- „Karta postaci”: górny panel (nick, mapa, złoto) – płaska karta zamiast złotej ramki ---------- */
+  html.mm-on.mm-hud-card .interface-layer .positioner.top .hud-container {
+    background: linear-gradient(180deg, var(--mm-bg-2), var(--mm-bg)) !important;
+    border-radius: 0 0 var(--mm-radius) var(--mm-radius);
+    box-shadow: inset 0 0 0 1px var(--mm-border), inset 0 0 0 2px rgba(0,0,0,.8),
+      0 4px 14px rgba(0,0,0,.6), 0 0 12px var(--mm-border-soft);
+    color: var(--mm-text);
+    filter: none !important; /* bez przebarwiania całego panelu (z tekstem) */
+  }
+  /* cienkie linie między wierszami: nick | mapa | złoto */
+  html.mm-on.mm-hud-card .interface-layer .positioner.top .hud-container::before,
+  html.mm-on.mm-hud-card .interface-layer .positioner.top .hud-container::after {
+    content: ""; position: absolute; left: 12px; right: 12px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--mm-border-soft), transparent);
+  }
+  html.mm-on.mm-hud-card .interface-layer .positioner.top .hud-container::before { top: 21px; }
+  html.mm-on.mm-hud-card .interface-layer .positioner.top .hud-container::after  { top: 39px; }
+  html.mm-on.mm-hud-card .interface-layer .positioner.top .hud-container .heroname {
+    color: var(--mm-accent) !important; font-weight: bold; text-shadow: 0 0 6px var(--mm-glow);
+  }
+  html.mm-on.mm-hud-card .interface-layer .positioner.top .hud-container .herolvl,
+  html.mm-on.mm-hud-card .interface-layer .positioner.top .hud-container .world-name { color: var(--mm-text-dim); }
+  html.mm-on.mm-hud-card .interface-layer .positioner.top .hud-container .location-id { color: var(--mm-accent) !important; }
+  html.mm-on.mm-hud-card .interface-layer .positioner.top .hud-container .hero_class { filter: var(--mm-tint); }
+
+  /* ---------- „Karta postaci”: ikony przycisków – płaskie, jednolite, kolor akcentu po najechaniu ---------- */
+  html.mm-on.mm-hud-card .widget-button {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--mm-bg) 70%, #000), var(--mm-bg)) !important;
+    box-shadow: inset 0 0 0 1px var(--mm-border-soft),
+      inset 0 -2px 0 color-mix(in srgb, var(--mm-accent) 35%, transparent) !important;
+    filter: none;
+  }
+  html.mm-on.mm-hud-card .widget-button::before { box-shadow: none !important; }
+  html.mm-on.mm-hud-card .widget-button .icon {
+    filter: grayscale(1) brightness(1.45) contrast(1.05) drop-shadow(0 1px 1px #000);
+    transition: filter .15s, transform .15s;
+  }
+  html.mm-on.mm-hud-card .widget-button:hover,
+  html.mm-on.mm-hud-card .widget-button.window-is-open {
+    box-shadow: inset 0 0 0 1px var(--mm-accent), inset 0 -2px 0 var(--mm-accent), 0 0 8px var(--mm-glow) !important;
+  }
+  html.mm-on.mm-hud-card .widget-button:hover .icon,
+  html.mm-on.mm-hud-card .widget-button.window-is-open .icon {
+    filter: var(--mm-tint) brightness(1.3) drop-shadow(0 0 4px var(--mm-glow));
+    transform: scale(1.08);
+  }
+  html.mm-on.mm-hud-card .widget-button.window-is-open::before {
+    background-color: color-mix(in srgb, var(--mm-accent) 14%, transparent) !important;
+  }
+
+  /* ---------- „Karta postaci”: sloty 1–8 (i umiejętności w walce) na dole – większe ---------- */
+  html.mm-hud-card .bottom-panel-of-bottom-positioner .slots,
+  html.mm-hud-card .bottom-panel-of-bottom-positioner .skill-usable-slots {
+    transform: scale(var(--mm-slot-scale, 1.3));
+  }
+  html.mm-hud-card .bottom-panel-of-bottom-positioner .slots.left,
+  html.mm-hud-card .bottom-panel-of-bottom-positioner .skill-usable-slots.left { transform-origin: left bottom; }
+  html.mm-hud-card .bottom-panel-of-bottom-positioner .slots.right,
+  html.mm-hud-card .bottom-panel-of-bottom-positioner .skill-usable-slots.right { transform-origin: right bottom; }
+  html.mm-on.mm-hud-card .bottom-panel-of-bottom-positioner .slots .usable-slot,
+  html.mm-on.mm-hud-card .bottom-panel-of-bottom-positioner .skill-usable-slots .skill-usable-slot {
+    margin-right: 3px; border-radius: calc(var(--mm-radius) * .6);
+    background: radial-gradient(circle at 50% 35%, var(--mm-bg-3), var(--mm-bg) 75%);
+    box-shadow: inset 0 0 0 1px var(--mm-border), inset 0 0 6px rgba(0,0,0,.9), 0 2px 6px rgba(0,0,0,.5);
+    transition: box-shadow .15s;
+  }
+  html.mm-on.mm-hud-card .bottom-panel-of-bottom-positioner .slots .usable-slot:hover {
+    box-shadow: inset 0 0 0 1px var(--mm-accent), inset 0 0 6px rgba(0,0,0,.9), 0 0 8px var(--mm-glow);
+  }
+  html.mm-on.mm-hud-card .bottom-panel-of-bottom-positioner .slots .usable-slot:before { color: var(--mm-accent); }
+
   /* ========== Okno ustawień motywu ========== */
   .mm-settings { width: 300px; padding: 6px 8px 8px; color: var(--mm-text, #ddd); font-size: 12px; }
   .mm-settings .mm-pane { max-height: 430px; overflow-y: auto; overflow-x: hidden; padding-right: 2px; }
@@ -840,6 +912,7 @@
     root.style.setProperty('--mm-bg', settings.bg);
     root.style.setProperty('--mm-opacity', settings.opacity);
     root.style.setProperty('--mm-radius', settings.radius + 'px');
+    root.style.setProperty('--mm-slot-scale', settings.slotScale);
     root.style.setProperty('--mm-tint', tintFilter(settings.accent));
     root.classList.toggle('mm-on', settings.enabled);
     root.classList.toggle('mm-tint', settings.tintOrnaments);
@@ -1595,6 +1668,7 @@
       <div class="mm-layouts">
         ${HUD_LAYOUTS.map((l) => `<div class="mm-layout" data-layout="${l.id}"><b>${l.name}</b><span>${l.desc}</span></div>`).join('')}
       </div>
+      <div class="mm-row mm-slot-row">Wielkość slotów <input type="range" data-k="slotScale" min="1" max="1.6" step="0.05"></div>
 
       <div class="mm-h">Opcje</div>
       ${checkbox('enabled', 'Motyw włączony')}
@@ -1630,6 +1704,7 @@
         d.classList.toggle('active', d.dataset.accent.toLowerCase() === settings.accent.toLowerCase()));
       el.querySelectorAll('.mm-layout').forEach((d) =>
         d.classList.toggle('active', d.dataset.layout === settings.hudLayout));
+      el.querySelector('.mm-slot-row').style.opacity = settings.hudLayout === 'card' ? '1' : '.4';
     };
 
     el.querySelectorAll('.mm-layout').forEach((d) => {
