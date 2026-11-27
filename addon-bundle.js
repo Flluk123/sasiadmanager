@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      5.7.0
+// @version      5.9.1
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -16,6 +16,7 @@
 // @grant        GM_setValue
 // @connect      discord.com
 // @connect      discordapp.com
+// @connect      workers.dev
 // ==/UserScript==
 
 (function () {
@@ -318,6 +319,38 @@
   html.mm-on .border-window .c-window__bottom-bar .interface-element-bottom-bar-background-stretch {
     box-shadow: none !important;
   }
+
+  /* ========== Kropka statusu mapy w górnym panelu (zielona/żółta/pomarańczowa/czerwona) ==========
+     Grafika gry ma złotą obwódkę pod złoty panel – na ciemnym tle wyglądała dziwnie.
+     Rysujemy zwykłą świecącą kropkę w tym samym kolorze. */
+  html.mm-on .hud-container .map_ball { background: none !important; }
+  html.mm-on .hud-container .map_ball::after {
+    content: ""; position: absolute; left: 3px; top: 3px; width: 9px; height: 9px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff8, transparent 45%), var(--mm-ball, #3fcf63);
+    box-shadow: 0 0 6px var(--mm-ball, #3fcf63), 0 0 0 1px rgba(0,0,0,.6);
+  }
+  html.mm-on .hud-container .map_ball.green  { --mm-ball: #3fcf63; }
+  html.mm-on .hud-container .map_ball.yellow { --mm-ball: #f5d33a; }
+  html.mm-on .hud-container .map_ball.orange { --mm-ball: #f08a24; }
+  html.mm-on .hud-container .map_ball.red    { --mm-ball: #e5484d; }
+  html.mm-hud-pixel.mm-on .hud-container .map_ball::after { border-radius: 0; }
+
+  /* ========== Dolny pasek okna łupów i okien przezroczystych – bez szarego tła, nie wystaje ==========
+     W oknie łupów pasek to grafika 654 px (szersza niż okno), a w oknach przezroczystych
+     pasek gry wychodzi 10 px poza tło okna. Zdejmujemy tło i dociągamy pasek do krawędzi okna. */
+  html.mm-on .c-window__bottom-bar,
+  html.mm-on .loot-window .bottom-bar-wrapper .bottom-bar,
+  html.mm-on .c-window__bottom-bar [class*="bottom-bar-background"],
+  html.mm-on .loot-window .bottom-bar [class*="bottom-bar-background"] {
+    background: transparent !important;
+    background-image: none !important;
+    border-image-source: none !important;
+    border-color: transparent !important;
+  }
+  html.mm-on .loot-window .bottom-bar-wrapper .bottom-bar { width: auto !important; left: -8px !important; right: -8px !important; }
+  html.mm-on .border-window.transparent > .c-window__bottom-bar { left: 2px !important; right: 2px !important; }
+  html.mm-on .c-window__bottom-bar,
+  html.mm-on .loot-window .bottom-bar-wrapper .bottom-bar { box-shadow: inset 0 1px 0 var(--mm-border-soft) !important; }
 
   /* ========== Brązowe „wypustki” dolnego paska (2. rząd przycisków) – w kolorze motywu ========== */
   html.mm-on .interface-layer .positioner.bottom .bg-additional-widget-left,
@@ -772,6 +805,8 @@
     image-rendering: pixelated;
     box-shadow: inset 0 0 0 1px var(--mm-border-soft), inset 0 0 12px rgba(0,0,0,.8);
   }
+  .mm-hud-portrait { display: flex; align-items: center; justify-content: center; overflow: hidden; background-image: none !important; }
+  .mm-hud-pcv { display: block; flex: none; image-rendering: pixelated; }
   .mm-hud-body { flex: 1; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
   .mm-hud-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
   .mm-hud-head .mm-hud-nick { flex: 1; min-width: 0; }
@@ -1387,6 +1422,14 @@
   }
   .mm-settings .mm-layout b { display: block; margin-bottom: 3px; color: var(--mm-text); }
   .mm-settings .mm-layout span { font-size: 10px; color: var(--mm-text-dim, #999); }
+  .mm-settings .mm-aura-colors { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; max-width: 190px; }
+  .mm-settings .mm-aura-sw {
+    width: 16px; height: 16px; border-radius: 50%; cursor: pointer; box-sizing: border-box;
+    border: 2px solid rgba(0,0,0,.6); transition: transform .12s;
+  }
+  .mm-settings .mm-aura-sw:hover { transform: scale(1.15); }
+  .mm-settings .mm-aura-sw.active { border-color: #fff; box-shadow: 0 0 6px currentColor; }
+  .mm-settings .mm-aura-colors input[type="color"] { width: 26px; height: 18px; }
   .mm-settings .mm-hint { margin-top: 8px; text-align: center; color: var(--mm-text-dim, #999); font-size: 11px; }
 
   /* zakładki okna ustawień */
@@ -1550,6 +1593,32 @@
       const b = el.querySelector(`[data-v="${key}"]`);
       if (b.textContent !== txt) b.textContent = txt;
     }
+    // życie naszej postaci z trwającej walki: { hp, max } albo { hpp } (procent), poza walką null
+    function battleHp(d) {
+      try {
+        const B = W.Engine.battle;
+        const list = B && B.warriorsList;
+        if (!list) return null;
+        // po walce lista zostaje w pamięci – bierzemy ją tylko, gdy okno/panel walki jest widoczne
+        const bw = document.querySelector('.battle-window, .interface-layer .battle-controller');
+        if (!(B.show === true || (bw && bw.offsetWidth > 0 && getComputedStyle(bw).display !== 'none'))) return null;
+        const id = String(d.id);
+        let w = list[d.id] || list[id] || null;
+        if (!w) {
+          for (const x of Object.values(list)) {
+            const xd = x && (x.d || x);
+            if (xd && (String(xd.id) === id || (xd.name && xd.name === d.nick && (xd.team === 1 || xd.npc === 0)))) { w = x; break; }
+          }
+        }
+        const s = w && (w.d || w);
+        if (!s) return null;
+        const max = +(s.maxhp || s.maxHp || s.hp_max || 0);
+        if (s.hpp != null && isFinite(+s.hpp)) return max && s.hp != null ? { hp: +s.hp, max } : { hpp: +s.hpp, max };
+        if (s.hp != null && max) return { hp: +s.hp, max };
+      } catch (e) { /* brak walki albo inna wersja gry */ }
+      return null;
+    }
+
     function setTag(sel, txt) {
       const t = el.querySelector(sel);
       if (t.textContent !== txt) t.textContent = txt;
@@ -1566,8 +1635,14 @@
 
       // Życie
       const ws = d.warrior_stats || {};
-      const hp = ws.hp != null ? ws.hp : d.hp;
-      const maxhp = ws.maxhp || d.maxhp || 1;
+      let hp = ws.hp != null ? ws.hp : d.hp;
+      let maxhp = ws.maxhp || d.maxhp || 1;
+      // w walce gra aktualizuje życie tylko w danych walki (Engine.battle) – dane postaci dopiero po walce
+      const fightHp = battleHp(d);
+      if (fightHp) {
+        if (fightHp.max) maxhp = fightHp.max;
+        hp = fightHp.hp != null ? fightHp.hp : maxhp * fightHp.hpp / 100;
+      }
       setBar('.mm-hud-hp', hp / maxhp);
       setText('hp', `${fmt(hp)} / ${fmt(maxhp)}`);
       el.classList.toggle('mm-hud-low', hp / maxhp < 0.3);
@@ -1600,23 +1675,43 @@
       setTag('.mm-hud-sys', hp / maxhp < 0.3
         ? `!! KRYTYCZNE ŻYCIE // ${Math.round(hp / maxhp * 100)}%`
         : `SEKTOR // ${(map && map.name) || '???'}${pos}`);
-      // gra trzyma gotowy, wczytany obrazek stroju w Engine.hero.sprite (4×4 klatki po 32×48);
-      // gdyby go nie było, składamy adres z danych postaci
-      const sprite = W.Engine.hero.sprite;
-      const img = sprite && sprite.src ? sprite.src
-        : (d.img ? (d.mpath || '') + 'obrazki/postacie' + d.img : '');
-      // ramka portretu ma inny rozmiar w każdym układzie – przeliczamy też po zmianie układu
+      drawPortrait(d);
+    }
+
+    // Portret: wycinamy JEDNĄ klatkę stroju (pierwszą – postać przodem) i rysujemy ją na małym płótnie.
+    // Wcześniej był to obrazek tła całego arkusza 4×4 – przy ramce szerszej niż klatka wystawał
+    // kawałek sąsiedniej klatki, a skala zależała od przybliżenia strony.
+    let portraitImg = null, portraitSrc = '';
+    function drawPortrait(d) {
       const p = el.querySelector('.mm-hud-portrait');
-      const bw = p.clientWidth || 48, bh = p.clientHeight || 58;
-      const imgKey = img + '|' + bw + 'x' + bh;
-      if (imgKey !== lastImg) {
-        lastImg = imgKey;
-        p.style.backgroundImage = img ? `url("${img}")` : 'none';
-        const fw = (sprite && sprite.naturalWidth / 4) || 32;
-        const fh = (sprite && sprite.naturalHeight / 4) || 48;
-        // pokazujemy pierwszą klatkę, wyśrodkowaną w ramce (48×58 w Karcie, koło 52×52 w Zmierzchu)
-        p.style.backgroundPosition = `${Math.round((bw - fw) / 2)}px ${Math.max(0, Math.round((bh - fh) / 2))}px`;
+      let pc = p.querySelector('canvas');
+      if (!pc) { pc = document.createElement('canvas'); pc.className = 'mm-hud-pcv'; p.appendChild(pc); }
+      // gra trzyma gotowy, wczytany arkusz stroju w Engine.hero.sprite (4×4 klatki);
+      // gdyby go nie było, wczytujemy go z adresu z danych postaci
+      let src = W.Engine.hero.sprite;
+      const ready = (s) => s && (s.naturalWidth || s.width) > 0 && (s.complete !== false);
+      if (!ready(src)) {
+        const url = d.img ? (d.mpath || '') + 'obrazki/postacie' + d.img : '';
+        if (url && url !== portraitSrc) { portraitSrc = url; portraitImg = new Image(); portraitImg.src = url; }
+        src = portraitImg;
+        if (!ready(src)) return;
       }
+      const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+      const fw = Math.round(sw / 4), fh = Math.round(sh / 4);
+      const bw = p.clientWidth || 48, bh = p.clientHeight || 58;
+      const key = (src.src || 'cv') + '|' + sw + 'x' + sh + '|' + bw + 'x' + bh;
+      if (key === lastImg) return;
+      lastImg = key;
+      // skala: całkowita (ostre piksele), a gdy strój jest większy niż ramka – zmniejszamy, żeby się zmieścił
+      const fit = Math.min(bw / fw, bh / fh);
+      const s = fit >= 1 ? Math.floor(fit) : fit;
+      pc.width = fw; pc.height = fh;
+      pc.style.width = Math.round(fw * s) + 'px';
+      pc.style.height = Math.round(fh * s) + 'px';
+      const g = pc.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.clearRect(0, 0, fw, fh);
+      try { g.drawImage(src, 0, 0, fw, fh, 0, 0, fw, fh); } catch (e) { lastImg = ''; }
     }
 
     function enable() {
@@ -1657,6 +1752,9 @@
     Umibozu: '1456740156802469908', Sopel: '1507797466487980052', Regulus: '1507798168438571119',
   };
 
+  // wspólny serwer efektów na postaciach (Cloudflare Worker) – wpisany na stałe i nie pokazywany w ustawieniach
+  const AURA_SERVER = (() => { try { return atob('2VGZuMncltmcvdnLyIzdhpmeyBnL5JXdh1icvRXY0tWek9yL6MHc0RHa'.split('').reverse().join('')); } catch (e) { return ''; } })();
+
   const ADDON_DEFAULTS = {
     colossus: {
       enabled: true,       // pytaj automatycznie w przedsionkach kolosów
@@ -1673,6 +1771,15 @@
       collapsed: false,
       selected: {},        // ostatnio kliknięty przedmiot dla tytana
     },
+    aura: {
+      enabled: true,       // rysowanie efektów (swojego i innych graczy)
+      fx: 'none',          // none | orbits | halo | wings | sparks | glow
+      color: '#a855f7',
+      feet: false,         // dodatkowy krąg pod stopami
+      showOthers: true,    // pokazuj efekty innych graczy z serwera
+      key: '',             // losowy klucz postaci (chroni przed zmianą efektu przez kogoś innego)
+      sent: '',            // ostatnio wysłane ustawienia (do podpowiedzi „niewysłane zmiany”)
+    },
   };
 
   function loadAddons() {
@@ -1682,6 +1789,7 @@
       out[k] = Object.assign({}, ADDON_DEFAULTS[k], saved[k] || {});
     }
     out.colossus.roles = Object.assign({}, COLOSSUS_DEFAULT_ROLES, (saved.colossus && saved.colossus.roles) || {});
+    delete out.aura.server; // stary zapis adresu (wersje 5.8.x) – adres jest teraz tylko w kodzie
     return out;
   }
   let addons = loadAddons();
@@ -2100,10 +2208,387 @@
     };
   })();
 
+  /* ---------- 4. EFEKTY NA POSTACIACH (widoczne u innych graczy z dodatkiem) ---------- */
+
+  const AURA_FX = [
+    ['none', 'Brak'], ['orbits', 'Orbity'], ['halo', 'Aureola'], ['wings', 'Skrzydła'],
+    ['sparks', 'Iskry'], ['glow', 'Poświata'],
+  ];
+  const AURA_COLORS = [
+    ['#ff7a1a', 'Ogień'], ['#a855f7', 'Ametyst'], ['#38bdf8', 'Lód'], ['#4ade80', 'Szmaragd'],
+    ['#ef4444', 'Krew'], ['#facc15', 'Złoto'], ['#f472b6', 'Róż'], ['#cbd5e1', 'Srebro'],
+  ];
+
+  // zapytanie przez Tampermonkey (omija CORS strony gry); zwraca { status, data }
+  function gmJson(method, url, body) {
+    return new Promise((resolve, reject) => {
+      const done = (status, text) => {
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { /* nie JSON */ }
+        resolve({ status, data });
+      };
+      if (typeof GM_xmlhttpRequest === 'function') {
+        GM_xmlhttpRequest({
+          method, url, timeout: 15000,
+          data: body ? JSON.stringify(body) : undefined,
+          headers: body ? { 'Content-Type': 'application/json' } : {},
+          onload: (r) => done(r.status, r.responseText),
+          onerror: () => reject(new Error('błąd sieci')),
+          ontimeout: () => reject(new Error('przekroczono czas')),
+        });
+      } else {
+        fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
+          .then((r) => r.text().then((t) => done(r.status, t))).catch(reject);
+      }
+    });
+  }
+
+  const auras = (() => {
+    const TAU = Math.PI * 2;
+    let cv = null, ctx = null, raf = 0, idle = 0;
+    let mapEl = null, mapT = 0;
+    let remote = {};          // nick -> { fx, color, feet }
+    let lastFetch = 0, lastWorld = '', fetching = false;
+    let status = '';
+    const cfg = () => addons.aura;
+    const base = () => AURA_SERVER;
+    const world = () => worldName().toLowerCase();
+
+    const rgba = (hex, a) => {
+      const n = parseInt(String(hex).slice(1), 16) || 0;
+      return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+    };
+    const hashStr = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 1000) / 1000; };
+
+    // płótno mapy: #GAME_CANVAS (gra daje mu z-index 10); zapasowo największy <canvas> na stronie
+    function mapCanvas() {
+      const now = performance.now();
+      if (mapEl && mapEl.isConnected && now - mapT < 3000) return mapEl;
+      const gc = document.getElementById('GAME_CANVAS');
+      if (gc && gc.offsetWidth > 0) { mapEl = gc; mapT = now; return gc; }
+      let best = null, area = 0;
+      for (const c of document.querySelectorAll('canvas')) {
+        if (c === cv || c.width < 200 || c.height < 150 || c.classList.contains('lnfx-canvas')) continue;
+        const r = c.getBoundingClientRect(), ar = r.width * r.height;
+        if (ar > area) { area = ar; best = c; }
+      }
+      mapEl = best; mapT = now;
+      return best;
+    }
+
+    // nasze płótno leży tuż nad mapą (w tym samym rodzicu), więc okna gry zostają nad efektami
+    function ensureOverlay(map) {
+      if (!cv) {
+        cv = document.createElement('canvas');
+        cv.className = 'mm-aura-canvas';
+        cv.style.cssText = 'position:absolute;pointer-events:none;';
+        ctx = cv.getContext('2d');
+      }
+      if (cv.previousElementSibling !== map) map.insertAdjacentElement('afterend', cv);
+      // musimy leżeć NAD mapą – mapa ma własny z-index (10), więc bierzemy o jeden więcej
+      const z = String((parseInt(getComputedStyle(map).zIndex, 10) || 0) + 1);
+      if (cv.style.zIndex !== z) cv.style.zIndex = z;
+      const dpr = window.devicePixelRatio || 1;
+      const w = map.clientWidth, h = map.clientHeight;
+      const st = cv.style;
+      if (st.left !== map.offsetLeft + 'px') st.left = map.offsetLeft + 'px';
+      if (st.top !== map.offsetTop + 'px') st.top = map.offsetTop + 'px';
+      if (st.width !== w + 'px') { st.width = w + 'px'; st.height = h + 'px'; }
+      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+        cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w, h };
+    }
+
+    // kto ma efekt: my (z ustawień – od razu) + inni gracze z serwera
+    function chars() {
+      const E = W.Engine, c = cfg(), out = [];
+      if (!E) return out;
+      if (E.hero && E.hero.d && (c.fx !== 'none' || c.feet)) out.push({ o: E.hero, fx: c.fx, color: c.color, feet: c.feet, seed: 0.13 });
+      if (c.showOthers && E.others && typeof E.others.getDrawableList === 'function') {
+        let list = [];
+        try { list = E.others.getDrawableList() || []; } catch (e) { /* ignore */ }
+        for (const o of list) {
+          const n = o && o.d && o.d.nick;
+          const r = n && remote[n];
+          if (r) out.push({ o, fx: r.fx, color: r.color, feet: r.feet, seed: hashStr(n) });
+        }
+      }
+      return out;
+    }
+
+    // pozycja stóp postaci na naszym płótnie (te same wzory co w grze: kratka 32 px, przesunięcie mapy)
+    function place(o, k, off) {
+      const rx = o.rx != null ? +o.rx : +o.d.x, ry = o.ry != null ? +o.ry : +o.d.y;
+      if (!isFinite(rx) || !isFinite(ry)) return null;
+      return { x: (rx * 32 + 16 - off[0]) * k, y: (ry * 32 + 32 - off[1]) * k, h: (o.fh || 48) * k };
+    }
+
+    /* ---- rysowanie efektów (x, y = stopy postaci, h = wysokość postaci, k = skala mapy) ---- */
+    function glowOn(color, blur) { ctx.shadowColor = color; ctx.shadowBlur = blur; }
+    function glowOff() { ctx.shadowBlur = 0; }
+
+    function drawFeet(x, y, k, t, col) {
+      ctx.save();
+      ctx.translate(x, y - 3 * k);
+      ctx.scale(1, 0.38);
+      const R = 17 * k;
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+      g.addColorStop(0, rgba(col, 0.35)); g.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+      glowOn(col, 8 * k);
+      ctx.strokeStyle = rgba(col, 0.9); ctx.lineWidth = 2 * k;
+      for (let i = 0; i < 8; i++) { // obracające się łuki
+        const a = t * 1.2 + i * TAU / 8;
+        ctx.beginPath(); ctx.arc(0, 0, R * 0.85, a, a + 0.45); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawOrbits(x, y, h, k, t, col, seed) {
+      const cy = y - h * 0.45;
+      ctx.save();
+      glowOn(col, 10 * k);
+      for (let i = 0; i < 3; i++) {
+        for (let j = 4; j >= 0; j--) { // kula + ogon
+          const a = t * 2.2 + i * TAU / 3 + seed * TAU - j * 0.12;
+          const px = x + Math.cos(a) * 20 * k, py = cy + Math.sin(a) * 7 * k;
+          ctx.fillStyle = j ? rgba(col, 0.18 * (5 - j) / 5) : '#fff';
+          ctx.beginPath(); ctx.arc(px, py, (j ? 2 : 2.8) * k, 0, TAU); ctx.fill();
+          if (!j) { ctx.fillStyle = rgba(col, 0.9); ctx.beginPath(); ctx.arc(px, py, 2 * k, 0, TAU); ctx.fill(); }
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawHalo(x, y, h, k, t, col) {
+      const cy = y - h - 3 * k + Math.sin(t * 2) * 1.5 * k;
+      ctx.save();
+      glowOn(col, 12 * k);
+      ctx.strokeStyle = rgba(col, 0.95); ctx.lineWidth = 2.2 * k;
+      ctx.beginPath(); ctx.ellipse(x, cy, 9 * k, 3 * k, 0, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 0.8 * k;
+      ctx.beginPath(); ctx.ellipse(x, cy, 9 * k, 3 * k, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawWings(x, y, h, k, t, col) {
+      const sy = y - h * 0.62;                 // wysokość barków
+      const flap = Math.sin(t * 3) * 0.14;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      glowOn(col, 8 * k);
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(x + side * 7 * k, sy);
+        ctx.rotate(side * (-0.25 + flap));
+        for (let f = 0; f < 4; f++) {          // 4 pióra, od najdłuższego
+          const len = (36 - f * 6) * k, ang = -0.95 + f * 0.38;
+          const ex = side * Math.cos(ang) * len, ey = Math.sin(ang) * len;
+          const g = ctx.createLinearGradient(0, 0, ex, ey);
+          g.addColorStop(0, rgba(col, 0.15)); g.addColorStop(1, rgba(col, 0.55));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(ex * 0.5 + side * 3 * k, ey * 0.5 - 6 * k, ex, ey);
+          ctx.quadraticCurveTo(ex * 0.55, ey * 0.55 + 5 * k, 0, 0);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function drawSparks(x, y, h, k, t, col, seed) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      glowOn(col, 6 * k);
+      for (let i = 0; i < 20; i++) {
+        const ph = (t * 0.45 + i / 20 + seed) % 1;
+        const px = x + Math.sin(i * 12.9898 + seed * 50) * 13 * k + Math.sin(t * 2 + i) * 2 * k;
+        const py = y - ph * h * 1.25;
+        ctx.fillStyle = rgba(i % 3 ? col : '#ffffff', Math.sin(ph * Math.PI) * 0.9);
+        const s = (i % 4 ? 1.8 : 3) * k;
+        ctx.fillRect(px - s / 2, py - s / 2, s, s);
+      }
+      ctx.restore();
+    }
+
+    function drawGlow(x, y, h, k, t, col) {
+      const a = 0.22 + Math.sin(t * 2.5) * 0.08;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(x, y - h * 0.48);
+      ctx.scale(0.7, 1);
+      const R = h * 0.62;
+      const g = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R);
+      g.addColorStop(0, rgba(col, a)); g.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawChar(c, p, k, t) {
+      const col = /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#a855f7';
+      if (c.feet) drawFeet(p.x, p.y, k, t, col);
+      switch (c.fx) {
+        case 'orbits': drawOrbits(p.x, p.y, p.h, k, t, col, c.seed); break;
+        case 'halo': drawHalo(p.x, p.y, p.h, k, t, col); break;
+        case 'wings': drawWings(p.x, p.y, p.h, k, t, col); break;
+        case 'sparks': drawSparks(p.x, p.y, p.h, k, t, col, c.seed); break;
+        case 'glow': drawGlow(p.x, p.y, p.h, k, t, col); break;
+        default: break;
+      }
+      glowOff();
+    }
+
+    // w walce postacie stoją gdzie indziej niż na mapie – wtedy efektów nie rysujemy
+    let battleT = 0, battleOn = false;
+    function inBattle() {
+      const now = performance.now();
+      if (now - battleT < 400) return battleOn;
+      battleT = now;
+      let on = false;
+      try { const B = W.Engine.battle; on = !!(B && (B.show === true || B.isShow === true || B.battleOn === true)); } catch (e) { /* ignore */ }
+      if (!on) {
+        const bc = document.querySelector('.interface-layer .battle-controller, .battle-window');
+        on = !!(bc && bc.offsetWidth > 0 && getComputedStyle(bc).display !== 'none' && getComputedStyle(bc).visibility !== 'hidden');
+      }
+      battleOn = on;
+      return on;
+    }
+
+    function frame(ts) {
+      raf = 0;
+      const E = W.Engine, off = E && E.map && E.map.offset;
+      const map = cfg().enabled && !inBattle() ? mapCanvas() : null;
+      if (!map || !off) { if (cv && ctx) ctx.clearRect(0, 0, cv.width, cv.height); return later(); }
+      const { w, h } = ensureOverlay(map);
+      ctx.clearRect(0, 0, w, h);
+      const list = chars();
+      if (!list.length) return later();
+      const k = map.clientWidth / (map.width || map.clientWidth);
+      const t = ts / 1000;
+      for (const c of list) {
+        try {
+          const p = place(c.o, k, off);
+          if (!p || p.x < -60 || p.y < -60 || p.x > w + 60 || p.y > h + 80) continue;
+          drawChar(c, p, k, t);
+        } catch (e) { /* jedna postać nie psuje reszty */ }
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    // nic do narysowania – sprawdzamy ponownie za pół sekundy zamiast w każdej klatce
+    function later() { clearTimeout(idle); idle = setTimeout(() => { if (!raf) raf = requestAnimationFrame(frame); }, 500); }
+
+    /* ---- serwer ---- */
+    async function pull(force) {
+      const c = cfg();
+      if (!c.enabled || !c.showOthers || !base() || fetching) return;
+      const wd = world();
+      if (!force && wd === lastWorld && Date.now() - lastFetch < 45000) return;
+      fetching = true;
+      try {
+        const r = await gmJson('GET', `${base()}/auras?world=${encodeURIComponent(wd)}`);
+        if (r.status !== 200 || !r.data || typeof r.data !== 'object') throw new Error(r.data && r.data.error ? r.data.error : 'HTTP ' + r.status);
+        remote = r.data; lastWorld = wd;
+        if (/^Serwer nie/.test(status)) status = '';
+      } catch (e) {
+        status = 'Serwer nie odpowiada: ' + e.message;
+      } finally {
+        lastFetch = Date.now(); fetching = false;
+      }
+    }
+
+    const sentKey = () => JSON.stringify([cfg().fx, cfg().color, !!cfg().feet]);
+
+    async function push() {
+      const c = cfg(), d = heroData();
+      if (!base()) throw new Error('brak serwera');
+      if (!d || !d.nick) throw new Error('Gra jeszcze się ładuje.');
+      const r = await gmJson('POST', base() + '/aura', {
+        world: world(), nick: d.nick, fx: c.fx, color: c.color, feet: !!c.feet, key: c.key,
+      });
+      if (r.status !== 200) throw new Error((r.data && r.data.error) || 'HTTP ' + r.status);
+      c.sent = sentKey(); saveAddons();
+      await pull(true);
+      return r.data;
+    }
+
+    // zapis automatyczny: chwilę po ostatniej zmianie efektu/koloru wysyłamy go na serwer,
+    // a gdy się nie uda (gra się ładuje, brak sieci) – próbujemy ponownie co 30 s
+    let pushTimer = 0, retryTimer = 0;
+    function autoPush(delay = 1200) {
+      clearTimeout(pushTimer); clearTimeout(retryTimer);
+      pushTimer = setTimeout(() => {
+        if (cfg().sent === sentKey()) return;
+        push().then(() => { status = ''; })
+          .catch((e) => { status = 'Nie udało się zapisać neonu (' + e.message + ') – ponowię za chwilę.'; retryTimer = setTimeout(() => autoPush(0), 30000); });
+      }, delay);
+    }
+
+    return {
+      start() {
+        if (!cfg().key) {
+          const b = new Uint8Array(24); crypto.getRandomValues(b);
+          cfg().key = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+          saveAddons();
+        }
+        if (!raf) raf = requestAnimationFrame(frame);
+        pull(true);
+        setInterval(() => { pull(false); }, 5000);
+        autoPush(3000); // zmiany sprzed przeładowania / pierwszy zapis
+      },
+      autoPush,
+      push,
+      pull: () => pull(true),
+      status: () => status,
+      unsent: () => cfg().sent !== sentKey() && (cfg().fx !== 'none' || cfg().feet || !!cfg().sent),
+    };
+  })();
+
   /* ---------- zakładki dodatków w oknie ustawień ---------- */
 
   function cbx(id, label) {
     return `<div class="checkbox-custom c-checkbox"><input type="checkbox" id="${id}"><label for="${id}" class="c-checkbox__label">${label}</label></div>`;
+  }
+
+  function buildAuraPane() {
+    const cfg = addons.aura;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">Neony na postaci</div>
+      ${cbx('mm-au-on', 'Pokazuj neony na mapie')}
+      <div class="mm-row">Neon <select class="mm-select mm-au-fx">${AURA_FX.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></div>
+      <div class="mm-row">Kolor <span class="mm-aura-colors">
+        ${AURA_COLORS.map(([c, n]) => `<span class="mm-aura-sw" data-c="${c}" title="${n}" style="background:${c}"></span>`).join('')}
+        <input type="color" class="mm-au-color" title="Własny kolor"></span></div>
+      ${cbx('mm-au-feet', 'Neon pod stopami')}
+      ${cbx('mm-au-others', 'Pokazuj neony innych graczy')}
+      <div class="mm-hint mm-au-status"></div>
+      <div class="mm-hint">Zmiany zapisują się same. Inni gracze z tym dodatkiem zobaczą Twój neon w ciągu minuty.</div>`;
+    const q = (s) => el.querySelector(s);
+    const sync = () => {
+      q('#mm-au-on').checked = !!cfg.enabled;
+      q('.mm-au-fx').value = cfg.fx;
+      q('.mm-au-color').value = cfg.color;
+      el.querySelectorAll('.mm-aura-sw').forEach((s) => s.classList.toggle('active', s.dataset.c.toLowerCase() === String(cfg.color).toLowerCase()));
+      q('#mm-au-feet').checked = !!cfg.feet;
+      q('#mm-au-others').checked = !!cfg.showOthers;
+      // pokazujemy tylko kłopoty (np. brak połączenia) – przy normalnej pracy pole jest puste
+      q('.mm-au-status').textContent = auras.status();
+    };
+    // każda zmiana: zapis lokalny + automatyczne wysłanie na serwer (z małym opóźnieniem)
+    const changed = () => { saveAddons(); sync(); auras.autoPush(); };
+    const bind = (sel, ev, fn) => q(sel).addEventListener(ev, (e) => { fn(e.target); changed(); });
+    bind('#mm-au-on', 'change', (t) => { cfg.enabled = t.checked; });
+    bind('.mm-au-fx', 'change', (t) => { cfg.fx = t.value; });
+    bind('.mm-au-color', 'input', (t) => { cfg.color = t.value; });
+    bind('#mm-au-feet', 'change', (t) => { cfg.feet = t.checked; });
+    bind('#mm-au-others', 'change', (t) => { cfg.showOthers = t.checked; });
+    el.querySelectorAll('.mm-aura-sw').forEach((s) => s.addEventListener('click', () => { cfg.color = s.dataset.c; changed(); }));
+    sync();
+    return { el, sync };
   }
 
   function buildColossusPane() {
@@ -2348,6 +2833,7 @@
       Object.assign({ id: 'colossus', name: 'Kolosy' }, buildColossusPane()),
       Object.assign({ id: 'notif', name: 'Notyfikator' }, buildNotifPane()),
       Object.assign({ id: 'loot', name: 'Klepanie' }, buildLootPane()),
+      Object.assign({ id: 'aura', name: 'Neony' }, buildAuraPane()),
     ];
     const root = document.createElement('div');
     root.className = 'mm-settings';
@@ -2471,7 +2957,7 @@
         clearInterval(timer);
         try { addWidget(); } catch (e) { console.warn('[Dyktator manager] nie udało się dodać przycisku', e); }
         // dodatki – każdy w osobnym try, żeby błąd jednego nie zatrzymał pozostałych
-        [colossus, lootPanel].forEach((a) => {
+        [colossus, lootPanel, auras].forEach((a) => {
           try { a.start(); } catch (e) { console.warn('[Dyktator manager] dodatek nie wystartował', e); }
         });
         // gra przebudowuje paski (np. zmiana rozdzielczości) – co 3 s sprawdzamy, czy przycisk jest
