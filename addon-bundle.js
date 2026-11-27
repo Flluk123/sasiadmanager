@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      5.9.2
+// @version      6.0.0
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -1430,6 +1430,16 @@
   .mm-settings .mm-aura-sw:hover { transform: scale(1.15); }
   .mm-settings .mm-aura-sw.active { border-color: #fff; box-shadow: 0 0 6px currentColor; }
   .mm-settings .mm-aura-colors input[type="color"] { width: 26px; height: 18px; }
+  .mm-settings .mm-aura-colors .c-checkbox { padding: 0; }
+  .mm-settings .mm-nrange { display: flex; align-items: center; gap: 4px; }
+  .mm-settings .mm-nrange input[type="range"] { width: 105px; }
+  .mm-settings .mm-nrange b { min-width: 34px; text-align: right; font-weight: normal; font-size: 11px; color: var(--mm-accent); }
+  .mm-settings .mm-nbundles { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+  .mm-settings .mm-nbundle {
+    padding: 3px 7px; font-size: 11px; cursor: pointer; border-radius: calc(var(--mm-radius) * .6);
+    background: linear-gradient(180deg, var(--mm-bg-3), var(--mm-bg)); box-shadow: inset 0 0 0 1px var(--mm-border-soft);
+  }
+  .mm-settings .mm-nbundle:hover { box-shadow: inset 0 0 0 1px var(--mm-accent), 0 0 6px var(--mm-glow); color: var(--mm-accent); }
   .mm-settings .mm-hint { margin-top: 8px; text-align: center; color: var(--mm-text-dim, #999); font-size: 11px; }
 
   /* zakładki okna ustawień */
@@ -1757,6 +1767,60 @@
     Umibozu: '1456740156802469908', Sopel: '1507797466487980052', Regulus: '1507798168438571119',
   };
 
+  /* Neony na postaciach.
+     Rysowanie podpięte pod rysowanie postaci przez grę (drawIcon) – podłoże i kontur są POD postacią,
+     iskry/błyskawice NAD nią, a w walce nic nie wychodzi w złym miejscu.
+     Kontury, podłoża i część efektów na podstawie skryptu „Margonem NI – Aura Postaci (Konfigurowalna v2)”. */
+
+  const NEON_MODES = [
+    ['none', 'Brak'], ['outline_glow', 'Kontur + poświata'], ['pixel_outline', 'Ostry kontur (pixel)'],
+    ['glow', 'Miękka poświata'], ['pulse', 'Pulsująca'], ['rainbow', 'Tęczowa (RGB)'],
+  ];
+  const NEON_GROUNDS = [
+    ['none', 'Brak'], ['circle', 'Magiczny krąg'], ['runes', 'Runy'], ['cracks', 'Pęknięcia ziemi'],
+    ['vortex', 'Wir'], ['ripples', 'Fale'], ['ring', 'Podwójny pierścień'], ['disc', 'Miękki dysk'],
+    ['arcs', 'Neonowe łuki'],
+  ];
+  const NEON_FX = [
+    ['none', 'Brak'], ['sparks', 'Iskierki'], ['lightning', 'Błyskawice'], ['orbit', 'Orbitujące kule'],
+    ['snow', 'Opadający pył'], ['halo', 'Aureola'], ['wings', 'Skrzydła'], ['glow', 'Poświata'],
+  ];
+  const NEON_COLORS = [
+    ['#ffd700', 'Złoty'], ['#ff2a2a', 'Czerwony'], ['#2aff6a', 'Zielony'], ['#38bdf8', 'Błękitny'],
+    ['#c084fc', 'Fioletowy'], ['#ff7a1a', 'Ogień'], ['#f472b6', 'Róż'], ['#ffffff', 'Biały'],
+  ];
+  const NEON_BUNDLES = [
+    ['Krwawe pęknięcia', { mode: 'outline_glow', color: '#ff2424', accent: '#ff7a7a', thick: 2, blur: 7, ground: 'cracks', fx: 'lightning', speed: 1.3 }],
+    ['Runy natury', { mode: 'outline_glow', color: '#22e568', accent: '#b7ffd0', thick: 2, blur: 6, ground: 'runes', fx: 'sparks', speed: 1.0 }],
+    ['Złoty krąg', { mode: 'outline_glow', color: '#ffd700', accent: '#fff5b8', thick: 2, blur: 9, ground: 'circle', fx: 'sparks', speed: 1.2 }],
+    ['Mroczny wir', { mode: 'pulse', color: '#a855f7', accent: '#e9d5ff', thick: 2, blur: 10, ground: 'vortex', fx: 'orbit', speed: 1.4 }],
+    ['Tęczowy RGB', { mode: 'rainbow', color: '#ff2a2a', accent: '', thick: 2, blur: 8, ground: 'ripples', fx: 'sparks', speed: 1.5 }],
+    ['Anioł', { mode: 'glow', color: '#fff3a1', accent: '#ffffff', thick: 1, blur: 12, ground: 'disc', fx: 'halo', speed: 1.0 }],
+    ['Upadły', { mode: 'outline_glow', color: '#8b5cf6', accent: '#f0abfc', thick: 2, blur: 8, ground: 'arcs', fx: 'wings', speed: 1.1 }],
+  ];
+  const NEON_KEYS = ['mode', 'color', 'accent', 'thick', 'blur', 'opacity', 'ground', 'gscale', 'fx', 'speed'];
+  const NEON_DEFAULT = { mode: 'none', color: '#c084fc', accent: '', thick: 2, blur: 8, opacity: 0.9, ground: 'none', gscale: 1, fx: 'none', speed: 1.2 };
+
+  // ustawienia neonu ze starego zapisu albo z serwera -> pełny, bezpieczny obiekt
+  function normNeon(src) {
+    const s = src || {};
+    const n = Object.assign({}, NEON_DEFAULT);
+    const pick = (list, v, def) => (list.some(([k]) => k === v) ? v : def);
+    n.mode = pick(NEON_MODES, s.mode, 'none');
+    n.ground = pick(NEON_GROUNDS, s.ground, s.feet ? 'arcs' : 'none');       // stare „pod stopami”
+    n.fx = pick(NEON_FX, s.fx === 'orbits' ? 'orbit' : s.fx, 'none');         // stare „Orbity”
+    n.color = /^#[0-9a-f]{6}$/i.test(s.color) ? s.color.toLowerCase() : NEON_DEFAULT.color;
+    n.accent = /^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent.toLowerCase() : '';
+    const num = (v, lo, hi, def) => (isFinite(+v) && v !== '' && v != null ? Math.min(hi, Math.max(lo, +v)) : def);
+    n.thick = Math.round(num(s.thick, 1, 4, 2));
+    n.blur = Math.round(num(s.blur, 0, 20, 8));
+    n.opacity = num(s.opacity, 0.1, 1, 0.9);
+    n.gscale = num(s.gscale, 0.6, 1.6, 1);
+    n.speed = num(s.speed, 0.4, 3, 1.2);
+    return n;
+  }
+  const neonActive = (n) => n && (n.mode !== 'none' || n.ground !== 'none' || n.fx !== 'none');
+
   // wspólny serwer efektów na postaciach (Cloudflare Worker) – wpisany na stałe i nie pokazywany w ustawieniach
   const AURA_SERVER = (() => { try { return atob('2VGZuMncltmcvdnLyIzdhpmeyBnL5JXdh1icvRXY0tWek9yL6MHc0RHa'.split('').reverse().join('')); } catch (e) { return ''; } })();
 
@@ -1778,10 +1842,10 @@
     },
     aura: {
       enabled: true,       // rysowanie efektów (swojego i innych graczy)
-      fx: 'none',          // none | orbits | halo | wings | sparks | glow
-      color: '#a855f7',
-      feet: false,         // dodatkowy krąg pod stopami
-      showOthers: true,    // pokazuj efekty innych graczy z serwera
+      // neon: sylwetka (mode), kolory, podłoże (ground), efekt wokół (fx) – pełna lista w NEON_*
+      mode: 'none', color: '#c084fc', accent: '', thick: 2, blur: 8, opacity: 0.9,
+      ground: 'none', gscale: 1, fx: 'none', speed: 1.2,
+      showOthers: true,    // pokazuj neony innych graczy z serwera
       key: '',             // losowy klucz postaci (chroni przed zmianą efektu przez kogoś innego)
       sent: '',            // ostatnio wysłane ustawienia (do podpowiedzi „niewysłane zmiany”)
     },
@@ -1795,6 +1859,9 @@
     }
     out.colossus.roles = Object.assign({}, COLOSSUS_DEFAULT_ROLES, (saved.colossus && saved.colossus.roles) || {});
     delete out.aura.server; // stary zapis adresu (wersje 5.8.x) – adres jest teraz tylko w kodzie
+    // stary zapis neonu (fx „orbits”, „feet”) -> nowy układ pól
+    Object.assign(out.aura, normNeon(Object.assign({}, out.aura, saved.aura || {})));
+    delete out.aura.feet;
     return out;
   }
   let addons = loadAddons();
@@ -2215,15 +2282,6 @@
 
   /* ---------- 4. EFEKTY NA POSTACIACH (widoczne u innych graczy z dodatkiem) ---------- */
 
-  const AURA_FX = [
-    ['none', 'Brak'], ['orbits', 'Orbity'], ['halo', 'Aureola'], ['wings', 'Skrzydła'],
-    ['sparks', 'Iskry'], ['glow', 'Poświata'],
-  ];
-  const AURA_COLORS = [
-    ['#ff7a1a', 'Ogień'], ['#a855f7', 'Ametyst'], ['#38bdf8', 'Lód'], ['#4ade80', 'Szmaragd'],
-    ['#ef4444', 'Krew'], ['#facc15', 'Złoto'], ['#f472b6', 'Róż'], ['#cbd5e1', 'Srebro'],
-  ];
-
   // zapytanie przez Tampermonkey (omija CORS strony gry); zwraca { status, data }
   function gmJson(method, url, body) {
     return new Promise((resolve, reject) => {
@@ -2250,241 +2308,400 @@
 
   const auras = (() => {
     const TAU = Math.PI * 2;
-    let cv = null, ctx = null, raf = 0, idle = 0;
-    let mapEl = null, mapT = 0;
-    let remote = {};          // nick -> { fx, color, feet }
+    let ctx = null;            // kontekst płótna gry – ustawiany na czas rysowania jednej postaci
+    let remote = {};           // nick -> neon (z serwera)
     let lastFetch = 0, lastWorld = '', fetching = false;
     let status = '';
     const cfg = () => addons.aura;
+    const mine = () => normNeon(cfg());
     const base = () => AURA_SERVER;
     const world = () => worldName().toLowerCase();
 
-    const rgba = (hex, a) => {
-      const n = parseInt(String(hex).slice(1), 16) || 0;
-      return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
-    };
-    const hashStr = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 1000) / 1000; };
-
-    // płótno mapy: #GAME_CANVAS (gra daje mu z-index 10); zapasowo największy <canvas> na stronie
-    function mapCanvas() {
-      const now = performance.now();
-      if (mapEl && mapEl.isConnected && now - mapT < 3000) return mapEl;
-      const gc = document.getElementById('GAME_CANVAS');
-      if (gc && gc.offsetWidth > 0) { mapEl = gc; mapT = now; return gc; }
-      let best = null, area = 0;
-      for (const c of document.querySelectorAll('canvas')) {
-        if (c === cv || c.width < 200 || c.height < 150 || c.classList.contains('lnfx-canvas')) continue;
-        const r = c.getBoundingClientRect(), ar = r.width * r.height;
-        if (ar > area) { area = ar; best = c; }
-      }
-      mapEl = best; mapT = now;
-      return best;
+    /* ---- kolory ---- */
+    const hexToRgb = (hex) => { const n = parseInt(String(hex || '#ffffff').slice(1), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+    const rgbaStr = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a))})`;
+    const rgba = (hex, a) => rgbaStr(hexToRgb(hex), a);
+    const lighten = (c, f) => c.map((v) => Math.min(255, Math.round(v + (255 - v) * f)));
+    function hslToRgb(h, s, l) {
+      const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+      let r = 0, g = 0, b = 0;
+      if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; }
+      else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+      return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
     }
+    const toHex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+    const noise1 = (x, seed) => { const s = Math.sin(x * 12.9898 + seed * 78.233) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
+    const hashStr = (s) => { let h = 7; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return (h % 1000) / 1000; };
 
-    // nasze płótno leży tuż nad mapą (w tym samym rodzicu), więc okna gry zostają nad efektami
-    function ensureOverlay(map) {
-      if (!cv) {
-        cv = document.createElement('canvas');
-        cv.className = 'mm-aura-canvas';
-        cv.style.cssText = 'position:absolute;pointer-events:none;';
-        ctx = cv.getContext('2d');
-      }
-      if (cv.previousElementSibling !== map) map.insertAdjacentElement('afterend', cv);
-      // musimy leżeć NAD mapą – mapa ma własny z-index (10), więc bierzemy o jeden więcej
-      const z = String((parseInt(getComputedStyle(map).zIndex, 10) || 0) + 1);
-      if (cv.style.zIndex !== z) cv.style.zIndex = z;
-      const dpr = window.devicePixelRatio || 1;
-      const w = map.clientWidth, h = map.clientHeight;
-      const st = cv.style;
-      if (st.left !== map.offsetLeft + 'px') st.left = map.offsetLeft + 'px';
-      if (st.top !== map.offsetTop + 'px') st.top = map.offsetTop + 'px';
-      if (st.width !== w + 'px') { st.width = w + 'px'; st.height = h + 'px'; }
-      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
-        cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      return { w, h };
-    }
+    /* ---- sylwetka: kontur / poświata (pamięć podręczna gotowych obrazków) ---- */
+    const cache = new Map();
+    const CACHE_MAX = 200;
+    const DIR8 = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
-    // kto ma efekt: my (z ustawień – od razu) + inni gracze z serwera
-    function chars() {
-      const E = W.Engine, c = cfg(), out = [];
-      if (!E) return out;
-      if (E.hero && E.hero.d && (c.fx !== 'none' || c.feet)) out.push({ o: E.hero, fx: c.fx, color: c.color, feet: c.feet, seed: 0.13 });
-      if (c.showOthers && E.others && typeof E.others.getDrawableList === 'function') {
-        let list = [];
-        try { list = E.others.getDrawableList() || []; } catch (e) { /* ignore */ }
-        for (const o of list) {
-          const n = o && o.d && o.d.nick;
-          const r = n && remote[n];
-          if (r) out.push({ o, fx: r.fx, color: r.color, feet: r.feet, seed: hashStr(n) });
+    function pixelOutline(img, sx, sy, fw, fh, rgb, thick, margin) {
+      const cw = fw + margin * 2, ch = fh + margin * 2;
+      const tmp = document.createElement('canvas'); tmp.width = cw; tmp.height = ch;
+      const t = tmp.getContext('2d', { willReadFrequently: true });
+      t.drawImage(img, sx, sy, fw, fh, margin, margin, fw, fh);
+      let data;
+      try { data = t.getImageData(0, 0, cw, ch).data; } catch (e) { return null; } // obrazek z innej domeny
+      const N = cw * ch, dist = new Int8Array(N).fill(-1), queue = new Int32Array(N);
+      let head = 0, tail = 0;
+      for (let i = 0; i < N; i++) if (data[i * 4 + 3] > 90) { dist[i] = 0; queue[tail++] = i; }
+      const dirs = [-1, 1, -cw, cw, -cw - 1, -cw + 1, cw - 1, cw + 1];
+      while (head < tail) {
+        const idx = queue[head++], d = dist[idx];
+        if (d >= thick) continue;
+        const x = idx % cw, y = (idx / cw) | 0;
+        for (let k = 0; k < 8; k++) {
+          const ni = idx + dirs[k];
+          if (ni < 0 || ni >= N) continue;
+          if (Math.abs((ni % cw) - x) > 1 || Math.abs(((ni / cw) | 0) - y) > 1) continue;
+          if (dist[ni] === -1) { dist[ni] = d + 1; queue[tail++] = ni; }
         }
       }
-      return out;
-    }
-
-    // pozycja stóp postaci na naszym płótnie (te same wzory co w grze: kratka 32 px, przesunięcie mapy)
-    function place(o, k, off) {
-      const rx = o.rx != null ? +o.rx : +o.d.x, ry = o.ry != null ? +o.ry : +o.d.y;
-      if (!isFinite(rx) || !isFinite(ry)) return null;
-      return { x: (rx * 32 + 16 - off[0]) * k, y: (ry * 32 + 32 - off[1]) * k, h: (o.fh || 48) * k };
-    }
-
-    /* ---- rysowanie efektów (x, y = stopy postaci, h = wysokość postaci, k = skala mapy) ---- */
-    function glowOn(color, blur) { ctx.shadowColor = color; ctx.shadowBlur = blur; }
-    function glowOff() { ctx.shadowBlur = 0; }
-
-    function drawFeet(x, y, k, t, col) {
-      ctx.save();
-      ctx.translate(x, y - 3 * k);
-      ctx.scale(1, 0.38);
-      const R = 17 * k;
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
-      g.addColorStop(0, rgba(col, 0.35)); g.addColorStop(1, rgba(col, 0));
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
-      glowOn(col, 8 * k);
-      ctx.strokeStyle = rgba(col, 0.9); ctx.lineWidth = 2 * k;
-      for (let i = 0; i < 8; i++) { // obracające się łuki
-        const a = t * 1.2 + i * TAU / 8;
-        ctx.beginPath(); ctx.arc(0, 0, R * 0.85, a, a + 0.45); ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    function drawOrbits(x, y, h, k, t, col, seed) {
-      const cy = y - h * 0.45;
-      ctx.save();
-      glowOn(col, 10 * k);
-      for (let i = 0; i < 3; i++) {
-        for (let j = 4; j >= 0; j--) { // kula + ogon
-          const a = t * 2.2 + i * TAU / 3 + seed * TAU - j * 0.12;
-          const px = x + Math.cos(a) * 20 * k, py = cy + Math.sin(a) * 7 * k;
-          ctx.fillStyle = j ? rgba(col, 0.18 * (5 - j) / 5) : '#fff';
-          ctx.beginPath(); ctx.arc(px, py, (j ? 2 : 2.8) * k, 0, TAU); ctx.fill();
-          if (!j) { ctx.fillStyle = rgba(col, 0.9); ctx.beginPath(); ctx.arc(px, py, 2 * k, 0, TAU); ctx.fill(); }
+      const out = t.createImageData(cw, ch), od = out.data;
+      for (let i = 0; i < N; i++) {
+        const d = dist[i];
+        if (d >= 0 && d <= thick) {
+          const p = i * 4;
+          od[p] = rgb[0]; od[p + 1] = rgb[1]; od[p + 2] = rgb[2];
+          od[p + 3] = d <= 1 ? 255 : Math.round(255 * (1 - (d - 1) / (thick + 0.6)));
         }
       }
-      ctx.restore();
+      t.putImageData(out, 0, 0);
+      return tmp;
     }
 
-    function drawHalo(x, y, h, k, t, col) {
-      const cy = y - h - 3 * k + Math.sin(t * 2) * 1.5 * k;
-      ctx.save();
-      glowOn(col, 12 * k);
-      ctx.strokeStyle = rgba(col, 0.95); ctx.lineWidth = 2.2 * k;
-      ctx.beginPath(); ctx.ellipse(x, cy, 9 * k, 3 * k, 0, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 0.8 * k;
-      ctx.beginPath(); ctx.ellipse(x, cy, 9 * k, 3 * k, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
-      ctx.restore();
-    }
-
-    function drawWings(x, y, h, k, t, col) {
-      const sy = y - h * 0.62;                 // wysokość barków
-      const flap = Math.sin(t * 3) * 0.14;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      glowOn(col, 8 * k);
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.translate(x + side * 7 * k, sy);
-        ctx.rotate(side * (-0.25 + flap));
-        for (let f = 0; f < 4; f++) {          // 4 pióra, od najdłuższego
-          const len = (36 - f * 6) * k, ang = -0.95 + f * 0.38;
-          const ex = side * Math.cos(ang) * len, ey = Math.sin(ang) * len;
-          const g = ctx.createLinearGradient(0, 0, ex, ey);
-          g.addColorStop(0, rgba(col, 0.15)); g.addColorStop(1, rgba(col, 0.55));
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.quadraticCurveTo(ex * 0.5 + side * 3 * k, ey * 0.5 - 6 * k, ex, ey);
-          ctx.quadraticCurveTo(ex * 0.55, ey * 0.55 + 5 * k, 0, 0);
-          ctx.fill();
+    function silhouette(img, sx, sy, fw, fh, color, mode, thick, blur) {
+      const margin = Math.max(8, blur + thick + 6);
+      const cw = fw + margin * 2, ch = fh + margin * 2;
+      let mask = mode !== 'glow' ? pixelOutline(img, sx, sy, fw, fh, hexToRgb(color), thick, margin) : null;
+      if (!mask) {
+        mask = document.createElement('canvas'); mask.width = cw; mask.height = ch;
+        const m = mask.getContext('2d');
+        if (mode === 'glow') m.drawImage(img, sx, sy, fw, fh, margin, margin, fw, fh);
+        else {
+          const st = Math.max(1, thick);
+          for (const [dx, dy] of DIR8) m.drawImage(img, sx, sy, fw, fh, margin + dx * st, margin + dy * st, fw, fh);
+          m.drawImage(img, sx, sy, fw, fh, margin, margin, fw, fh);
         }
-        ctx.restore();
+        m.globalCompositeOperation = 'source-in'; m.fillStyle = color; m.fillRect(0, 0, cw, ch);
       }
-      ctx.restore();
-    }
-
-    function drawSparks(x, y, h, k, t, col, seed) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      glowOn(col, 6 * k);
-      for (let i = 0; i < 20; i++) {
-        const ph = (t * 0.45 + i / 20 + seed) % 1;
-        const px = x + Math.sin(i * 12.9898 + seed * 50) * 13 * k + Math.sin(t * 2 + i) * 2 * k;
-        const py = y - ph * h * 1.25;
-        ctx.fillStyle = rgba(i % 3 ? col : '#ffffff', Math.sin(ph * Math.PI) * 0.9);
-        const s = (i % 4 ? 1.8 : 3) * k;
-        ctx.fillRect(px - s / 2, py - s / 2, s, s);
+      const out = document.createElement('canvas'); out.width = cw; out.height = ch;
+      const o = out.getContext('2d');
+      if (mode === 'pixel_outline' || blur <= 0) o.drawImage(mask, 0, 0);
+      else {
+        o.shadowColor = color; o.shadowBlur = blur; o.drawImage(mask, 0, 0);
+        if (mode !== 'glow') { o.shadowBlur = Math.max(2, Math.round(blur * 0.45)); o.drawImage(mask, 0, 0); }
       }
-      ctx.restore();
+      return { canvas: out, margin };
     }
 
-    function drawGlow(x, y, h, k, t, col) {
-      const a = 0.22 + Math.sin(t * 2.5) * 0.08;
+    /* ---- podłoża pod nogami ---- */
+    function px(x, y, rgb, a, size = 1) { if (a <= 0.01) return; ctx.fillStyle = rgbaStr(rgb, a); ctx.fillRect(Math.round(x), Math.round(y), size, size); }
+    function pxEllipse(cx, cy, rx, ry, rgb, a, step = 0.08) { for (let t = 0; t < TAU; t += step) px(cx + Math.cos(t) * rx, cy + Math.sin(t) * ry, rgb, a); }
+    function pxLine(x0, y0, x1, y1, rgb, a) {
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+      for (let i = 0; i <= n; i++) px(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, rgb, a);
+    }
+    function softEllipse(cx, cy, rx, ry, rgb, a) {
+      if (rx <= 1 || ry <= 1) return;
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(1, ry / rx);
+      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, rx);
+      g.addColorStop(0, rgbaStr(rgb, a)); g.addColorStop(0.6, rgbaStr(rgb, a * 0.45)); g.addColorStop(1, rgbaStr(rgb, 0));
+      ctx.beginPath(); ctx.arc(0, 0, rx, 0, TAU); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+    }
+
+    function drawGround(n, left, top, fw, height, rgb, acc, t) {
+      const cx = Math.round(left + fw / 2), cy = Math.round(top + height - 3);
+      const rx = Math.round(Math.max(16, fw * 0.52) * n.gscale), ry = Math.round(rx * 0.4);
+      const a = n.opacity;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.translate(x, y - h * 0.48);
-      ctx.scale(0.7, 1);
-      const R = h * 0.62;
-      const g = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R);
-      g.addColorStop(0, rgba(col, a)); g.addColorStop(1, rgba(col, 0));
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
-      ctx.restore();
-    }
-
-    function drawChar(c, p, k, t) {
-      const col = /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#a855f7';
-      if (c.feet) drawFeet(p.x, p.y, k, t, col);
-      switch (c.fx) {
-        case 'orbits': drawOrbits(p.x, p.y, p.h, k, t, col, c.seed); break;
-        case 'halo': drawHalo(p.x, p.y, p.h, k, t, col); break;
-        case 'wings': drawWings(p.x, p.y, p.h, k, t, col); break;
-        case 'sparks': drawSparks(p.x, p.y, p.h, k, t, col, c.seed); break;
-        case 'glow': drawGlow(p.x, p.y, p.h, k, t, col); break;
+      switch (n.ground) {
+        case 'disc': softEllipse(cx, cy, rx * 1.15, ry * 1.15, rgb, a * 0.75); pxEllipse(cx, cy, rx * 0.9, ry * 0.9, acc, a * 0.45); break;
+        case 'ring':
+          softEllipse(cx, cy, rx, ry, rgb, a * 0.35);
+          pxEllipse(cx, cy, rx + (Math.sin(t * 2.5) > 0 ? 1 : 0), ry, acc, a * 0.9);
+          pxEllipse(cx, cy, rx * 0.65, ry * 0.65, rgb, a * 0.65);
+          break;
+        case 'circle':
+          softEllipse(cx, cy, rx * 1.1, ry * 1.1, rgb, a * 0.35);
+          pxEllipse(cx, cy, rx, ry, acc, a * 0.85, 0.06);
+          pxEllipse(cx, cy, rx * 0.72, ry * 0.72, rgb, a * 0.6);
+          for (let tri = 0; tri < 2; tri++) {
+            const off = t * 0.6 + tri * Math.PI / 3;
+            for (let i = 0; i < 3; i++) {
+              const a1 = off + i * TAU / 3, a2 = off + (i + 1) * TAU / 3;
+              pxLine(cx + Math.cos(a1) * rx * 0.7, cy + Math.sin(a1) * ry * 0.7, cx + Math.cos(a2) * rx * 0.7, cy + Math.sin(a2) * ry * 0.7, acc, a * 0.5);
+            }
+          }
+          break;
+        case 'runes':
+          softEllipse(cx, cy, rx * 1.1, ry * 1.1, rgb, a * 0.4);
+          pxEllipse(cx, cy, rx, ry, acc, a * 0.85);
+          pxEllipse(cx, cy, rx * 0.65, ry * 0.65, rgb, a * 0.55);
+          for (let i = 0; i < 6; i++) {
+            const ang = t * 0.55 + i * TAU / 6, x = cx + Math.cos(ang) * rx * 0.83, y = cy + Math.sin(ang) * ry * 0.83;
+            px(x, y, acc, a * 0.95, 2); px(x + (i % 2 ? 1 : -1), y - 2, rgb, a * 0.8);
+          }
+          break;
+        case 'cracks': {
+          softEllipse(cx, cy, rx * 0.75, ry * 0.75, [15, 0, 5], a * 0.55);
+          const pulse = 0.5 + 0.5 * Math.sin(t * 3.5);
+          for (let i = 0; i < 7; i++) {
+            const ang = i / 7 * TAU + 0.35;
+            let x0 = cx, y0 = cy;
+            for (let s = 1; s <= 5; s++) {
+              const bend = noise1(i * 9.7 + s, 17) * 0.5;
+              const x1 = cx + Math.cos(ang + bend) * rx * (s / 5) * 1.15, y1 = cy + Math.sin(ang + bend) * ry * (s / 5) * 1.15;
+              pxLine(x0, y0, x1, y1, [18, 4, 6], a * 0.9);
+              pxLine(x0, y0 - 1, x1, y1 - 1, rgb, a * (0.4 + 0.6 * pulse) * (1 - s / 6.5));
+              x0 = x1; y0 = y1;
+            }
+          }
+          break;
+        }
+        case 'vortex':
+          softEllipse(cx, cy, rx * 1.15, ry * 1.15, [10, 0, 18], a * 0.55);
+          for (let arm = 0; arm < 3; arm++) {
+            const st = t * 1.8 + arm * TAU / 3;
+            for (let s = 0; s < 16; s++) {
+              const f = s / 16, ang = st + f * 3.4, r = 1.05 - f * 0.85;
+              px(cx + Math.cos(ang) * rx * r, cy + Math.sin(ang) * ry * r, f > 0.6 ? acc : rgb, a * (0.25 + f * 0.75), f > 0.7 ? 2 : 1);
+            }
+          }
+          break;
+        case 'ripples':
+          softEllipse(cx, cy, rx, ry, rgb, a * 0.25);
+          for (let i = 0; i < 3; i++) {
+            const ph = (t * 0.65 + i / 3) % 1;
+            pxEllipse(cx, cy, Math.max(3, rx * (0.25 + ph)), Math.max(2, ry * (0.25 + ph)), ph < 0.5 ? acc : rgb, a * (1 - ph));
+          }
+          break;
+        case 'arcs': { // obracające się neonowe łuki (pierwsza wersja „pod stopami”)
+          ctx.translate(cx, cy); ctx.scale(1, 0.38);
+          const R = rx;
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+          g.addColorStop(0, rgbaStr(rgb, 0.35 * a)); g.addColorStop(1, rgbaStr(rgb, 0));
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+          ctx.shadowColor = rgbaStr(rgb, 1); ctx.shadowBlur = 8;
+          ctx.strokeStyle = rgbaStr(acc, 0.9 * a); ctx.lineWidth = 2;
+          for (let i = 0; i < 8; i++) { const s = t * 1.2 + i * TAU / 8; ctx.beginPath(); ctx.arc(0, 0, R * 0.85, s, s + 0.45); ctx.stroke(); }
+          break;
+        }
         default: break;
       }
-      glowOff();
+      ctx.restore();
     }
 
-    // w walce postacie stoją gdzie indziej niż na mapie – wtedy efektów nie rysujemy
-    let battleT = 0, battleOn = false;
-    function inBattle() {
-      const now = performance.now();
-      if (now - battleT < 400) return battleOn;
-      battleT = now;
-      let on = false;
-      try { const B = W.Engine.battle; on = !!(B && (B.show === true || B.isShow === true || B.battleOn === true)); } catch (e) { /* ignore */ }
-      if (!on) {
-        const bc = document.querySelector('.interface-layer .battle-controller, .battle-window');
-        on = !!(bc && bc.offsetWidth > 0 && getComputedStyle(bc).display !== 'none' && getComputedStyle(bc).visibility !== 'hidden');
+    /* ---- efekty za postacią (skrzydła, poświata) i przed nią (iskry, błyskawice, kule…) ---- */
+    const bolts = new WeakMap(); // stan błyskawic osobno dla każdej postaci
+
+    function drawBehind(n, x, y, h, t, rgb, acc) {
+      ctx.save();
+      ctx.globalAlpha = n.opacity;
+      if (n.fx === 'wings') {
+        const sy = y - h * 0.62, flap = Math.sin(t * 3) * 0.14;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.shadowColor = rgbaStr(rgb, 1); ctx.shadowBlur = 8;
+        for (const side of [-1, 1]) {
+          ctx.save(); ctx.translate(x + side * 5, sy); ctx.rotate(side * (-0.25 + flap));
+          for (let f = 0; f < 4; f++) {
+            const len = 36 - f * 6, ang = -0.95 + f * 0.38;
+            const ex = side * Math.cos(ang) * len, ey = Math.sin(ang) * len;
+            const g = ctx.createLinearGradient(0, 0, ex, ey);
+            g.addColorStop(0, rgbaStr(rgb, 0.2)); g.addColorStop(1, rgbaStr(acc, 0.65));
+            ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(ex * 0.5 + side * 3, ey * 0.5 - 6, ex, ey);
+            ctx.quadraticCurveTo(ex * 0.55, ey * 0.55 + 5, 0, 0); ctx.fill();
+          }
+          ctx.restore();
+        }
+      } else if (n.fx === 'glow') {
+        const a = 0.35 + Math.sin(t * 2.5) * 0.12;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(x, y - h * 0.48); ctx.scale(0.7, 1);
+        const R = h * 0.62, g = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R);
+        g.addColorStop(0, rgbaStr(rgb, a)); g.addColorStop(1, rgbaStr(rgb, 0));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
       }
-      battleOn = on;
-      return on;
+      ctx.restore();
     }
 
-    function frame(ts) {
-      raf = 0;
-      const E = W.Engine, off = E && E.map && E.map.offset;
-      const map = cfg().enabled && !inBattle() ? mapCanvas() : null;
-      if (!map || !off) { if (cv && ctx) ctx.clearRect(0, 0, cv.width, cv.height); return later(); }
-      const { w, h } = ensureOverlay(map);
-      ctx.clearRect(0, 0, w, h);
-      const list = chars();
-      if (!list.length) return later();
-      const k = map.clientWidth / (map.width || map.clientWidth);
-      const t = ts / 1000;
-      for (const c of list) {
-        try {
-          const p = place(c.o, k, off);
-          if (!p || p.x < -60 || p.y < -60 || p.x > w + 60 || p.y > h + 80) continue;
-          drawChar(c, p, k, t);
-        } catch (e) { /* jedna postać nie psuje reszty */ }
+    function drawFront(n, o, x, y, fw, h, t, now, rgb, acc, seed) {
+      const col = rgbaStr(rgb, 1), accC = rgbaStr(acc, 1);
+      ctx.save();
+      switch (n.fx) {
+        case 'sparks':
+        case 'snow': {
+          const snow = n.fx === 'snow';
+          ctx.shadowColor = col; ctx.shadowBlur = 4;
+          for (let i = 0; i < 16; i++) {
+            const ph = (t * 0.45 + i / 16 + seed) % 1;
+            const sx = x + noise1(i, seed * 50) * (fw / 2 + 7) + Math.sin(t * 2 + i) * 2;
+            const sy = snow ? y - h - 4 + ph * (h + 6) : y - ph * h * 1.15;
+            const a = Math.sin(ph * Math.PI) * n.opacity;
+            if (a <= 0.02) continue;
+            ctx.globalAlpha = a; ctx.fillStyle = i % 2 ? col : accC;
+            const s = i % 3 ? 1.5 : 2;
+            ctx.fillRect(Math.round(sx), Math.round(sy), s, s);
+          }
+          break;
+        }
+        case 'orbit': {
+          const cy = y - h * 0.48, orx = fw * 0.58, ory = h * 0.22;
+          ctx.shadowColor = col; ctx.shadowBlur = 6;
+          for (let i = 0; i < 4; i++) {
+            const ang = t * 2.2 + i * TAU / 4 + seed * TAU;
+            const ox = x + Math.cos(ang) * orx, oy = cy + Math.sin(ang) * ory + Math.sin(t * 1.5 + i) * 6;
+            ctx.globalAlpha = n.opacity * (0.45 + 0.55 * ((Math.sin(ang) + 1) / 2));
+            ctx.fillStyle = i % 2 ? col : accC;
+            ctx.beginPath(); ctx.arc(ox, oy, 2.1, 0, TAU); ctx.fill();
+          }
+          break;
+        }
+        case 'lightning': {
+          let st = bolts.get(o);
+          if (!st) { st = { list: [], next: 0 }; bolts.set(o, st); }
+          if (now >= st.next) {
+            st.next = now + (160 + Math.random() * 280) / n.speed;
+            st.list = [];
+            const cnt = 1 + (Math.random() < 0.5 ? 1 : 0);
+            for (let b = 0; b < cnt; b++) {
+              let bx = (Math.random() - 0.5) * fw * 0.9, by = Math.random() * h * 0.85;
+              const pts = [{ x: bx, y: by }];
+              for (let s = 0; s < 4; s++) { bx += (Math.random() - 0.5) * 14; by += (Math.random() - 0.35) * 14; pts.push({ x: bx, y: by }); }
+              st.list.push({ pts, end: now + 110 });
+            }
+          }
+          ctx.shadowColor = col; ctx.shadowBlur = 6; ctx.strokeStyle = accC; ctx.lineWidth = 1.5;
+          for (const bolt of st.list) {
+            if (now > bolt.end) continue;
+            ctx.globalAlpha = n.opacity * ((bolt.end - now) / 110);
+            ctx.beginPath();
+            bolt.pts.forEach((p, i) => { const X = x + p.x, Y = y - h + p.y; if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
+            ctx.stroke();
+          }
+          break;
+        }
+        case 'halo': {
+          const cy = y - h - 3 + Math.sin(t * 2) * 1.5;
+          ctx.globalAlpha = n.opacity;
+          ctx.shadowColor = col; ctx.shadowBlur = 12;
+          ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.ellipse(x, cy, 9, 3, 0, 0, TAU); ctx.stroke();
+          ctx.strokeStyle = accC; ctx.lineWidth = 0.8;
+          ctx.beginPath(); ctx.ellipse(x, cy, 9, 3, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+          break;
+        }
+        default: break;
       }
-      raf = requestAnimationFrame(frame);
+      ctx.restore();
     }
-    // nic do narysowania – sprawdzamy ponownie za pół sekundy zamiast w każdej klatce
-    function later() { clearTimeout(idle); idle = setTimeout(() => { if (!raf) raf = requestAnimationFrame(frame); }, 500); }
+
+    /* ---- podpięcie pod rysowanie postaci przez grę ---- */
+    function frameSource(o) {
+      const fw = o.fw, fh = o.fh, sx = (o.frame || 0) * fw;
+      const by = typeof o.getBgY === 'function' ? o.getBgY() : 0;
+      if (o.img || o.staticAnimation) return { img: o.img || o.sprite, sx, sy: by };
+      const af = o.activeFrame || 0;
+      return { img: o.sprite, sx, sy: (o.isPlayer || o.fake) ? by + af * fh * 4 : by + af * fh };
+    }
+
+    function neonFor(o) {
+      const E = W.Engine;
+      if (!cfg().enabled || !E) return null;
+      if (o === E.hero) { const n = mine(); return neonActive(n) ? n : null; }
+      if (!cfg().showOthers) return null;
+      const nick = o.d && o.d.nick;
+      const n = nick && remote[nick];
+      return neonActive(n) ? n : null;
+    }
+
+    function hookChar(o) {
+      if (!o || o.__mmNeon || typeof o.drawIcon !== 'function') return;
+      o.__mmNeon = true;
+      const orig = o.drawIcon;
+      o.drawIcon = function (gctx) {
+        const n = this.imgLoaded !== false ? neonFor(this) : null;
+        if (!n || !gctx) return orig.apply(this, arguments);
+        let post = null;
+        try { post = drawPre(this, gctx, n); } catch (e) { post = null; }
+        const res = orig.apply(this, arguments);
+        if (post) { try { post(); } catch (e) { /* ignore */ } }
+        return res;
+      };
+    }
+
+    // rysuje to, co jest POD/ZA postacią, i zwraca funkcję rysującą to, co jest PRZED nią
+    function drawPre(o, gctx, n) {
+      const E = W.Engine;
+      const src = frameSource(o);
+      if (!src.img) return null;
+      const shift = E.mapShift && typeof E.mapShift.getShift === 'function' ? E.mapShift.getShift() : [0, 0];
+      const off = E.map.offset;
+      let left = o.rx * 32 + 16 - (o.halffw != null ? o.halffw : o.fw / 2) + (o.ofsetX || 0) - off[0] - shift[0] + (o.leftPosMod || 0);
+      let top = o.ry * 32 - o.fh + 32 - off[1] - shift[1];
+      let height = o.fh;
+      // postać w wodzie – gra przycina jej dół, robimy tak samo
+      const wpos = Math.round(o.rx) + Math.round(o.ry) * 256, pf = o.isPlayer || o.fake;
+      if (E.map.water && E.map.water[wpos] !== undefined) {
+        const wat = pf ? E.map.water[wpos] : E.map.water[wpos] / 4;
+        top += pf ? ((wat / 4) > 8 ? 0 : wat) : 0;
+        if (!(!pf && o.d && o.d.type === 4)) height -= pf ? ((wat / 4) > 8 ? (wat - 32) : wat) : (wat > 8 ? (wat - 8) * 4 : 0);
+      }
+      left = Math.round(left); top = Math.round(top);
+      if (height <= 8) return null;
+
+      const now = performance.now(), t = now / 1000 * n.speed;
+      const rainbow = n.mode === 'rainbow';
+      const hue = rainbow ? (now * 0.05 * n.speed) % 360 : 0;
+      const rgb = rainbow ? hslToRgb(hue, 1, 0.55) : hexToRgb(n.color);
+      const acc = rainbow ? lighten(rgb, 0.45) : (n.accent ? hexToRgb(n.accent) : lighten(rgb, 0.35));
+      const seed = hashStr((o.d && o.d.nick) || 'hero');
+      const x = left + o.fw / 2, y = top + height, h = o.fh;
+
+      ctx = gctx;
+      // 1. podłoże
+      if (n.ground !== 'none') drawGround(n, left, top, o.fw, height, rgb, acc, t);
+      // 2. skrzydła / poświata za postacią
+      if (n.fx === 'wings' || n.fx === 'glow') drawBehind(n, x, y, h, t, rgb, acc);
+      // 3. kontur sylwetki
+      if (n.mode !== 'none') {
+        const color = rainbow ? '#ff2a2a' : n.color;
+        const blur = n.mode === 'pixel_outline' ? 0 : n.blur;
+        const icon = (o.d && o.d.icon) || (src.img && src.img.src) || 'x';
+        const key = `${icon}|${o.dir || 'S'}|${o.frame}|${o.activeFrame || 0}|${src.sx}|${src.sy}|${n.mode}|${color}|${n.thick}|${blur}`;
+        let sil = cache.get(key);
+        if (!sil) {
+          sil = silhouette(src.img, src.sx, src.sy, o.fw, o.fh, color, n.mode, n.thick, blur);
+          if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+          cache.set(key, sil);
+        }
+        gctx.save();
+        let a = n.opacity;
+        if (n.mode === 'pulse') a *= 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(now / 1000 * n.speed * Math.PI * 1.5));
+        gctx.globalAlpha = Math.max(0, Math.min(1, a));
+        if (rainbow) gctx.filter = `hue-rotate(${Math.round(hue)}deg)`;
+        const clipH = Math.min(sil.canvas.height, Math.max(0, height + sil.margin * 2));
+        if (clipH > 0) gctx.drawImage(sil.canvas, 0, 0, sil.canvas.width, clipH, left - sil.margin, top - sil.margin, sil.canvas.width, clipH);
+        gctx.restore();
+      }
+      ctx = null;
+      // 4. efekty przed postacią – po narysowaniu jej przez grę
+      if (n.fx === 'none' || n.fx === 'wings' || n.fx === 'glow') return null;
+      return () => { ctx = gctx; drawFront(n, o, x, y, o.fw, h, t, now, rgb, acc, seed); ctx = null; };
+    }
+
+    function hookAll() {
+      const E = W.Engine;
+      if (!E) return;
+      try { hookChar(E.hero); } catch (e) { /* ignore */ }
+      try {
+        if (E.others && typeof E.others.getDrawableList === 'function') for (const o of E.others.getDrawableList() || []) hookChar(o);
+      } catch (e) { /* ignore */ }
+    }
 
     /* ---- serwer ---- */
     async function pull(force) {
@@ -2496,7 +2713,9 @@
       try {
         const r = await gmJson('GET', `${base()}/auras?world=${encodeURIComponent(wd)}`);
         if (r.status !== 200 || !r.data || typeof r.data !== 'object') throw new Error(r.data && r.data.error ? r.data.error : 'HTTP ' + r.status);
-        remote = r.data; lastWorld = wd;
+        const out = {};
+        for (const [nick, v] of Object.entries(r.data)) out[nick] = normNeon(v);
+        remote = out; lastWorld = wd;
         if (/^Serwer nie/.test(status)) status = '';
       } catch (e) {
         status = 'Serwer nie odpowiada: ' + e.message;
@@ -2505,22 +2724,23 @@
       }
     }
 
-    const sentKey = () => JSON.stringify([cfg().fx, cfg().color, !!cfg().feet]);
+    const sentKey = () => JSON.stringify(NEON_KEYS.map((k) => mine()[k]));
 
     async function push() {
       const c = cfg(), d = heroData();
       if (!base()) throw new Error('brak serwera');
       if (!d || !d.nick) throw new Error('Gra jeszcze się ładuje.');
-      const r = await gmJson('POST', base() + '/aura', {
-        world: world(), nick: d.nick, fx: c.fx, color: c.color, feet: !!c.feet, key: c.key,
-      });
+      const n = mine();
+      const body = { world: world(), nick: d.nick, key: c.key };
+      for (const k of NEON_KEYS) body[k] = n[k];
+      const r = await gmJson('POST', base() + '/aura', body);
       if (r.status !== 200) throw new Error((r.data && r.data.error) || 'HTTP ' + r.status);
       c.sent = sentKey(); saveAddons();
       await pull(true);
       return r.data;
     }
 
-    // zapis automatyczny: chwilę po ostatniej zmianie efektu/koloru wysyłamy go na serwer,
+    // zapis automatyczny: chwilę po ostatniej zmianie wysyłamy neon na serwer,
     // a gdy się nie uda (gra się ładuje, brak sieci) – próbujemy ponownie co 30 s
     let pushTimer = 0, retryTimer = 0;
     function autoPush(delay = 1200) {
@@ -2534,21 +2754,23 @@
 
     return {
       start() {
-        if (!cfg().key) {
+        const c = cfg();
+        if (!c.key) {
           const b = new Uint8Array(24); crypto.getRandomValues(b);
-          cfg().key = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+          c.key = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
           saveAddons();
         }
-        if (!raf) raf = requestAnimationFrame(frame);
+        hookAll();
+        setInterval(hookAll, 1000);      // nowe postacie na mapie / po przejściu
         pull(true);
         setInterval(() => { pull(false); }, 5000);
-        autoPush(3000); // zmiany sprzed przeładowania / pierwszy zapis
+        autoPush(3000);                  // zmiany sprzed przeładowania / pierwszy zapis
       },
       autoPush,
       push,
       pull: () => pull(true),
       status: () => status,
-      unsent: () => cfg().sent !== sentKey() && (cfg().fx !== 'none' || cfg().feet || !!cfg().sent),
+      clearCache: () => cache.clear(),
     };
   })();
 
@@ -2561,37 +2783,62 @@
   function buildAuraPane() {
     const cfg = addons.aura;
     const el = document.createElement('div');
+    const opts = (list) => list.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+    const range = (k, label, min, max, step) =>
+      `<div class="mm-row">${label} <span class="mm-nrange"><input type="range" data-n="${k}" min="${min}" max="${max}" step="${step}"><b data-nv="${k}"></b></span></div>`;
     el.innerHTML = `
       <div class="mm-h">Neony na postaci</div>
       ${cbx('mm-au-on', 'Pokazuj neony na mapie')}
-      <div class="mm-row">Neon <select class="mm-select mm-au-fx">${AURA_FX.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></div>
-      <div class="mm-row">Kolor <span class="mm-aura-colors">
-        ${AURA_COLORS.map(([c, n]) => `<span class="mm-aura-sw" data-c="${c}" title="${n}" style="background:${c}"></span>`).join('')}
-        <input type="color" class="mm-au-color" title="Własny kolor"></span></div>
-      ${cbx('mm-au-feet', 'Neon pod stopami')}
       ${cbx('mm-au-others', 'Pokazuj neony innych graczy')}
+      <div class="mm-h">Gotowe zestawy</div>
+      <div class="mm-nbundles">${NEON_BUNDLES.map(([name], i) => `<span class="mm-nbundle" data-b="${i}">${name}</span>`).join('')}</div>
+      <div class="mm-h">Sylwetka i kolory</div>
+      <div class="mm-row">Sylwetka <select class="mm-select" data-n="mode">${opts(NEON_MODES)}</select></div>
+      <div class="mm-row">Kolor <span class="mm-aura-colors">
+        ${NEON_COLORS.map(([c, n]) => `<span class="mm-aura-sw" data-c="${c}" title="${n}" style="background:${c}"></span>`).join('')}
+        <input type="color" data-n="color" title="Własny kolor"></span></div>
+      <div class="mm-row">Akcent <span class="mm-aura-colors">
+        <span class="checkbox-custom c-checkbox"><input type="checkbox" id="mm-au-acc"><label for="mm-au-acc" class="c-checkbox__label">własny</label></span>
+        <input type="color" class="mm-au-accent" title="Kolor akcentu"></span></div>
+      ${range('thick', 'Grubość konturu', 1, 4, 1)}
+      ${range('blur', 'Poświata', 0, 20, 1)}
+      ${range('opacity', 'Intensywność', 0.1, 1, 0.05)}
+      <div class="mm-h">Podłoże i efekty</div>
+      <div class="mm-row">Pod nogami <select class="mm-select" data-n="ground">${opts(NEON_GROUNDS)}</select></div>
+      ${range('gscale', 'Rozmiar kręgu', 0.6, 1.6, 0.1)}
+      <div class="mm-row">Efekt wokół <select class="mm-select" data-n="fx">${opts(NEON_FX)}</select></div>
+      ${range('speed', 'Prędkość animacji', 0.4, 3, 0.1)}
       <div class="mm-hint mm-au-status"></div>
       <div class="mm-hint">Zmiany zapisują się same. Inni gracze z tym dodatkiem zobaczą Twój neon w ciągu minuty.</div>`;
     const q = (s) => el.querySelector(s);
+    const fmt = { thick: (v) => v + 'px', blur: (v) => v + 'px', opacity: (v) => Math.round(v * 100) + '%', gscale: (v) => (+v).toFixed(1) + 'x', speed: (v) => (+v).toFixed(1) + 'x' };
     const sync = () => {
+      const n = normNeon(cfg);
       q('#mm-au-on').checked = !!cfg.enabled;
-      q('.mm-au-fx').value = cfg.fx;
-      q('.mm-au-color').value = cfg.color;
-      el.querySelectorAll('.mm-aura-sw').forEach((s) => s.classList.toggle('active', s.dataset.c.toLowerCase() === String(cfg.color).toLowerCase()));
-      q('#mm-au-feet').checked = !!cfg.feet;
       q('#mm-au-others').checked = !!cfg.showOthers;
+      el.querySelectorAll('[data-n]').forEach((i) => { i.value = n[i.dataset.n]; });
+      el.querySelectorAll('[data-nv]').forEach((b) => { b.textContent = fmt[b.dataset.nv](n[b.dataset.nv]); });
+      el.querySelectorAll('.mm-aura-sw').forEach((s) => s.classList.toggle('active', s.dataset.c === n.color));
+      q('#mm-au-acc').checked = !!n.accent;
+      q('.mm-au-accent').value = n.accent || '#ffffff';
       // pokazujemy tylko kłopoty (np. brak połączenia) – przy normalnej pracy pole jest puste
       q('.mm-au-status').textContent = auras.status();
     };
     // każda zmiana: zapis lokalny + automatyczne wysłanie na serwer (z małym opóźnieniem)
-    const changed = () => { saveAddons(); sync(); auras.autoPush(); };
-    const bind = (sel, ev, fn) => q(sel).addEventListener(ev, (e) => { fn(e.target); changed(); });
-    bind('#mm-au-on', 'change', (t) => { cfg.enabled = t.checked; });
-    bind('.mm-au-fx', 'change', (t) => { cfg.fx = t.value; });
-    bind('.mm-au-color', 'input', (t) => { cfg.color = t.value; });
-    bind('#mm-au-feet', 'change', (t) => { cfg.feet = t.checked; });
-    bind('#mm-au-others', 'change', (t) => { cfg.showOthers = t.checked; });
+    const changed = () => { Object.assign(cfg, normNeon(cfg)); saveAddons(); sync(); auras.autoPush(); };
+    q('#mm-au-on').addEventListener('change', (e) => { cfg.enabled = e.target.checked; changed(); });
+    q('#mm-au-others').addEventListener('change', (e) => { cfg.showOthers = e.target.checked; changed(); });
+    el.querySelectorAll('[data-n]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => {
+      cfg[i.dataset.n] = i.type === 'range' ? Number(i.value) : i.value;
+      changed();
+    }));
     el.querySelectorAll('.mm-aura-sw').forEach((s) => s.addEventListener('click', () => { cfg.color = s.dataset.c; changed(); }));
+    q('#mm-au-acc').addEventListener('change', (e) => { cfg.accent = e.target.checked ? q('.mm-au-accent').value : ''; changed(); });
+    q('.mm-au-accent').addEventListener('input', (e) => { cfg.accent = e.target.value; changed(); });
+    el.querySelectorAll('.mm-nbundle').forEach((b) => b.addEventListener('click', () => {
+      Object.assign(cfg, NEON_BUNDLES[+b.dataset.b][1]);
+      changed();
+    }));
     sync();
     return { el, sync };
   }
