@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      5.9.1
+// @version      5.9.2
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -1697,9 +1697,14 @@
         if (!ready(src)) return;
       }
       const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
-      const fw = Math.round(sw / 4), fh = Math.round(sh / 4);
+      // rozmiar klatki bierzemy od gry (Engine.hero.fw/fh) – nie każdy strój to arkusz 4×4
+      // (stroje animowane mają więcej klatek w rzędzie i wtedy „szerokość / 4” dawała wąski pasek)
+      const H = W.Engine.hero || {};
+      let fw = Math.round(+H.fw || 0), fh = Math.round(+H.fh || 0);
+      if (!(fw > 0 && fw <= sw)) fw = Math.round(sw / 4);
+      if (!(fh > 0 && fh <= sh)) fh = Math.round(sh / 4);
       const bw = p.clientWidth || 48, bh = p.clientHeight || 58;
-      const key = (src.src || 'cv') + '|' + sw + 'x' + sh + '|' + bw + 'x' + bh;
+      const key = (src.src || 'cv') + '|' + sw + 'x' + sh + '|' + fw + 'x' + fh + '|' + bw + 'x' + bh;
       if (key === lastImg) return;
       lastImg = key;
       // skala: całkowita (ostre piksele), a gdy strój jest większy niż ramka – zmniejszamy, żeby się zmieścił
