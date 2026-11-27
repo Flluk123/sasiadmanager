@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      5.3.0
+// @version      5.4.0
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -38,14 +38,17 @@
     radius: 6,           // zaokrąglenie rogów (px)
     tintOrnaments: true, // przebarwianie ozdób gry na kolor akcentu
     lootlog: true,       // kolorowanie okien Lootloga
-    hudLayout: 'classic',// 'classic' = HUD gry, 'card' = Karta postaci
-    slotScale: 1.3,      // wielkość slotów 1–8 na dole (tylko układ "Karta postaci")
+    hudLayout: 'classic',// 'classic' = HUD gry, 'card' = Karta postaci, 'cyber' = Cyberpunk
+    slotScale: 1.3,      // wielkość slotów 1–8 na dole (układy z kartą)
   };
 
   const HUD_LAYOUTS = [
     { id: 'classic', name: 'Klasyczny', desc: 'Kula życia i paski gry na dole mapy' },
-    { id: 'card',    name: 'Karta postaci', desc: 'Karta nad statystykami, płaski górny panel i ikony, większe sloty' },
+    { id: 'card',    name: 'Karta postaci', desc: 'Strój i paski nad eq, płaskie ikony, większe sloty' },
+    { id: 'cyber',   name: 'Cyberpunk', desc: 'Neonowy terminal, glitch, sloty 1–8 razem na środku' },
   ];
+  // układy, w których karta z paskami stoi nad ekwipunkiem, a kula życia znika
+  const PANEL_LAYOUTS = ['card', 'cyber'];
 
   const PRESETS = [
     { name: 'Złoto',    accent: '#e0a33a', bg: '#141416' },
@@ -631,25 +634,25 @@
     --separator: var(--mm-border-soft) !important;
   }
 
-  /* ========== Układ HUD: Karta postaci ========== */
+  /* ========== Układy HUD z kartą (Karta postaci, Cyberpunk) – wspólna baza: html.mm-hud-panel ========== */
   /* chowamy kulę życia, paski EXP/wyczerpania i ozdobną płytę – sloty 1–8 zostają */
-  html.mm-hud-card .bottom-panel .bottom-panel-graphic,
-  html.mm-hud-card .bottom-panel .hp-indicator-wrapper-template,
-  html.mm-hud-card .bottom-panel .exp-bar-wrapper-template,
-  html.mm-hud-card .bottom-panel .exp-bar,
-  html.mm-hud-card .bottom-panel .gained-exp-indicator,
-  html.mm-hud-card .bottom-panel .bottom-panel-pointer-bg {
+  html.mm-hud-panel .bottom-panel .bottom-panel-graphic,
+  html.mm-hud-panel .bottom-panel .hp-indicator-wrapper-template,
+  html.mm-hud-panel .bottom-panel .exp-bar-wrapper-template,
+  html.mm-hud-panel .bottom-panel .exp-bar,
+  html.mm-hud-panel .bottom-panel .gained-exp-indicator,
+  html.mm-hud-panel .bottom-panel .bottom-panel-pointer-bg {
     display: none !important;
   }
 
   /* karta stoi na górze prawej kolumny, nad ekwipunkiem i statystykami –
      resztę kolumny przesuwamy w dół o --mm-hud-h */
-  html.mm-hud-card { --mm-hud-h: 100px; }
-  html.mm-hud-card .right-main-column-wrapper > .character_wrapper { top: var(--mm-hud-h) !important; }
-  html.mm-hud-card .right-main-column-wrapper > .inventory_wrapper { top: calc(200px + var(--mm-hud-h)) !important; }
-  html.mm-hud-card .right-main-column-wrapper > .bottom-wrapper { top: calc(406px + var(--mm-hud-h)) !important; }
+  html.mm-hud-panel { --mm-hud-h: 100px; }
+  html.mm-hud-panel .right-main-column-wrapper > .character_wrapper { top: var(--mm-hud-h) !important; }
+  html.mm-hud-panel .right-main-column-wrapper > .inventory_wrapper { top: calc(200px + var(--mm-hud-h)) !important; }
+  html.mm-hud-panel .right-main-column-wrapper > .bottom-wrapper { top: calc(406px + var(--mm-hud-h)) !important; }
   /* Lootlog rozciąga dolną część kolumny na timery – skracamy ją o wysokość karty */
-  html.mm-hud-card body.ll-mounted .inner-wrapper > .right-main-column-wrapper > .bottom-wrapper {
+  html.mm-hud-panel body.ll-mounted .inner-wrapper > .right-main-column-wrapper > .bottom-wrapper {
     height: calc(100% - 406px - var(--mm-hud-h)) !important;
   }
 
@@ -677,6 +680,9 @@
     box-shadow: inset 0 0 0 1px var(--mm-border-soft), inset 0 0 12px rgba(0,0,0,.8);
   }
   .mm-hud-body { flex: 1; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+  .mm-hud-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .mm-hud-head .mm-hud-nick { flex: 1; min-width: 0; }
+  .mm-hud-tag, .mm-hud-sys { display: none; } /* tylko w układzie Cyberpunk */
   .mm-hud-nick {
     font-weight: bold; color: var(--mm-accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     text-shadow: 0 0 6px var(--mm-glow); padding-right: 20px;
@@ -755,8 +761,8 @@
   }
 
   /* ---------- „Karta postaci”: sloty 1–8 (i umiejętności w walce) na dole – większe ---------- */
-  html.mm-hud-card .bottom-panel-of-bottom-positioner .slots,
-  html.mm-hud-card .bottom-panel-of-bottom-positioner .skill-usable-slots {
+  html.mm-hud-panel .bottom-panel-of-bottom-positioner .slots,
+  html.mm-hud-panel .bottom-panel-of-bottom-positioner .skill-usable-slots {
     transform: scale(var(--mm-slot-scale, 1.3));
   }
   html.mm-hud-card .bottom-panel-of-bottom-positioner .slots.left,
@@ -774,6 +780,182 @@
     box-shadow: inset 0 0 0 1px var(--mm-accent), inset 0 0 6px rgba(0,0,0,.9), 0 0 8px var(--mm-glow);
   }
   html.mm-on.mm-hud-card .bottom-panel-of-bottom-positioner .slots .usable-slot:before { color: var(--mm-accent); }
+
+  /* =====================================================================
+     Układ HUD: CYBERPUNK – neonowy terminal (stała paleta: cyjan / magenta / żółty)
+     ===================================================================== */
+  html.mm-hud-cyber {
+    --mm-hud-h: 108px;
+    --cy-a: #00f0ff; --cy-b: #ff2bd6; --cy-c: #f8ef02; --cy-red: #ff2b4e;
+    --cy-bg: #06080e;
+    --cy-font: Consolas, "Lucida Console", "Courier New", monospace;
+    --cy-scan: repeating-linear-gradient(0deg, rgba(0,240,255,.05) 0 1px, transparent 1px 3px);
+    /* narożniki „[ ]” rysowane tłem – cyjan u góry z lewej, magenta na dole z prawej */
+    --cy-ticks:
+      linear-gradient(var(--cy-a), var(--cy-a)) left top / 8px 1px no-repeat,
+      linear-gradient(var(--cy-a), var(--cy-a)) left top / 1px 8px no-repeat,
+      linear-gradient(var(--cy-b), var(--cy-b)) right bottom / 8px 1px no-repeat,
+      linear-gradient(var(--cy-b), var(--cy-b)) right bottom / 1px 8px no-repeat;
+  }
+
+  /* ---------- karta: ścięte rogi, neonowa ramka, skanowanie ---------- */
+  html.mm-hud-cyber .mm-hud {
+    height: 98px; padding: 6px 12px 5px 10px; border: 0; border-radius: 0;
+    background: linear-gradient(135deg, var(--cy-a), var(--cy-b) 55%, var(--cy-c));
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+    box-shadow: none;
+    font-family: var(--cy-font); color: #cfefff;
+  }
+  html.mm-hud-cyber .mm-hud::before { /* wnętrze karty – 1 px ramki zostaje widoczny */
+    content: ""; position: absolute; inset: 1px; z-index: -1;
+    clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 13px 100%, 0 calc(100% - 13px));
+    background: var(--cy-scan), linear-gradient(135deg, rgba(0,240,255,.09), transparent 45%, rgba(255,43,214,.07)), var(--cy-bg);
+  }
+  html.mm-hud-cyber .mm-hud::after { /* przesuwająca się linia skanera */
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 18px; pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(0,240,255,.13), transparent);
+    animation: mm-cy-scan 4.5s linear infinite;
+  }
+  @keyframes mm-cy-scan { from { transform: translateY(-18px); } to { transform: translateY(98px); } }
+  html.mm-hud-cyber .mm-hud-left { display: none; } /* bez stroju postaci */
+  html.mm-hud-cyber .mm-hud-head { align-items: center; }
+  html.mm-hud-cyber .mm-hud-nick {
+    color: var(--cy-a); text-transform: uppercase; letter-spacing: 1px; font-size: 12px; padding-right: 0;
+    text-shadow: 1px 0 var(--cy-b), -1px 0 rgba(0,240,255,.6), 0 0 8px rgba(0,240,255,.55);
+    animation: mm-cy-glitch 6s steps(1) infinite;
+  }
+  @keyframes mm-cy-glitch {
+    0%, 91%, 100% { transform: none; text-shadow: 1px 0 var(--cy-b), -1px 0 rgba(0,240,255,.6), 0 0 8px rgba(0,240,255,.55); }
+    92% { transform: translateX(2px) skewX(-12deg); text-shadow: -3px 0 var(--cy-b), 3px 0 var(--cy-c); }
+    94% { transform: translateX(-2px); text-shadow: 3px 0 var(--cy-b), -2px 0 var(--cy-a); }
+    96% { transform: translateX(1px) skewX(8deg); text-shadow: -1px 0 var(--cy-c); }
+  }
+  html.mm-hud-cyber .mm-hud-tag {
+    display: block; flex: 0 0 auto; margin-right: 18px; padding: 0 5px;
+    background: var(--cy-c); color: #000; font-weight: bold; font-size: 10px; line-height: 13px;
+    clip-path: polygon(0 0, 100% 0, 100% 60%, calc(100% - 5px) 100%, 0 100%);
+  }
+  html.mm-hud-cyber .mm-hud > .lagmeter { filter: grayscale(1) sepia(1) hue-rotate(140deg) saturate(4); }
+  html.mm-hud-cyber .mm-hud-row { gap: 1px; }
+  html.mm-hud-cyber .mm-hud-label {
+    font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase; color: rgba(0,240,255,.6);
+  }
+  html.mm-hud-cyber .mm-hud-label b { color: #e8fbff; letter-spacing: 0; text-transform: none; }
+  html.mm-hud-cyber .mm-hud-bar {
+    height: 7px; border-radius: 0; background: rgba(0,240,255,.07);
+    box-shadow: inset 0 0 0 1px rgba(0,240,255,.28);
+  }
+  html.mm-hud-cyber .mm-hud-bar > i {
+    border-radius: 0; box-shadow: none;
+    -webkit-mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
+    mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
+  }
+  html.mm-hud-cyber .mm-hud-hp  > i { background: linear-gradient(90deg, var(--cy-red), var(--cy-b)); filter: drop-shadow(0 0 3px var(--cy-b)); }
+  html.mm-hud-cyber .mm-hud-exp > i { background: linear-gradient(90deg, #008cff, var(--cy-a)); filter: drop-shadow(0 0 3px var(--cy-a)); }
+  html.mm-hud-cyber .mm-hud-ttl > i { background: linear-gradient(90deg, #ff9d00, var(--cy-c)); filter: drop-shadow(0 0 3px var(--cy-c)); }
+  html.mm-hud-cyber .mm-hud-sys {
+    display: block; font-size: 9px; letter-spacing: 1px; color: rgba(0,240,255,.55);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  html.mm-hud-cyber .mm-hud-sys::before { content: ">> "; color: var(--cy-b); }
+  html.mm-hud-cyber .mm-hud-sys::after { content: "_"; animation: mm-cy-blink 1s steps(1) infinite; }
+  @keyframes mm-cy-blink { 50% { opacity: 0; } }
+  /* niskie życie: czerwony alarm i drganie karty */
+  html.mm-hud-cyber .mm-hud.mm-hud-low { background: linear-gradient(135deg, var(--cy-red), var(--cy-b)); animation: mm-cy-alarm 1.2s steps(1) infinite; }
+  html.mm-hud-cyber .mm-hud.mm-hud-low .mm-hud-sys { color: var(--cy-red); }
+  @keyframes mm-cy-alarm { 50% { background: linear-gradient(135deg, var(--cy-c), var(--cy-red)); transform: translateX(1px); } }
+
+  /* ---------- górny panel (nick, mapa, złoto) ---------- */
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container {
+    background: var(--cy-ticks), var(--cy-scan), linear-gradient(180deg, #0b1020, var(--cy-bg)) !important;
+    border-radius: 0;
+    box-shadow: inset 0 0 0 1px rgba(0,240,255,.3), inset 0 -2px 0 var(--cy-b),
+      0 4px 16px rgba(0,0,0,.7), 0 0 14px rgba(0,240,255,.25);
+    color: #cfefff; font-family: var(--cy-font);
+    filter: none !important;
+  }
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container::before,
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container::after {
+    content: ""; position: absolute; left: 14px; right: 14px; height: 1px; pointer-events: none;
+    background: repeating-linear-gradient(90deg, rgba(0,240,255,.45) 0 4px, transparent 4px 8px);
+  }
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container::before { top: 21px; }
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container::after  { top: 39px; }
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container .heroname {
+    color: var(--cy-a) !important; font-weight: bold; text-transform: uppercase; letter-spacing: 1px;
+    text-shadow: 1px 0 var(--cy-b), -1px 0 rgba(0,240,255,.6), 0 0 8px rgba(0,240,255,.5);
+    animation: mm-cy-glitch 7s steps(1) infinite;
+  }
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container .herolvl,
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container .location-id { color: var(--cy-c) !important; }
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container .world-name { color: var(--cy-b); }
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container .herogold,
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container .herocredits { color: #e8fbff; font-family: var(--cy-font); }
+  html.mm-on.mm-hud-cyber .interface-layer .positioner.top .hud-container .hero_class {
+    filter: grayscale(1) sepia(1) hue-rotate(140deg) saturate(4) drop-shadow(0 0 2px var(--cy-a));
+  }
+
+  /* ---------- ikony przycisków: neonowe, narożniki „[ ]”, glitch po najechaniu ---------- */
+  html.mm-on.mm-hud-cyber .widget-button {
+    background: var(--cy-ticks), linear-gradient(180deg, #0b111c, var(--cy-bg)) !important;
+    border-radius: 0 !important; border-color: #000 !important;
+    box-shadow: inset 0 0 0 1px rgba(0,240,255,.22) !important;
+    filter: none;
+  }
+  html.mm-on.mm-hud-cyber .widget-button::before { box-shadow: none !important; border-radius: 0; }
+  html.mm-on.mm-hud-cyber .widget-button .icon {
+    filter: grayscale(1) sepia(1) hue-rotate(140deg) saturate(3) brightness(1.15) drop-shadow(0 0 2px rgba(0,240,255,.7));
+  }
+  html.mm-on.mm-hud-cyber .widget-button:hover {
+    box-shadow: inset 0 0 0 1px var(--cy-b), 0 0 10px rgba(255,43,214,.55) !important;
+  }
+  html.mm-on.mm-hud-cyber .widget-button:hover .icon {
+    filter: grayscale(1) sepia(1) hue-rotate(255deg) saturate(4) brightness(1.2) drop-shadow(0 0 4px var(--cy-b));
+    animation: mm-cy-jitter .35s steps(2) 1;
+  }
+  @keyframes mm-cy-jitter { 0% { transform: translate(2px, -1px) skewX(10deg); } 50% { transform: translate(-2px, 1px); } 100% { transform: none; } }
+  html.mm-on.mm-hud-cyber .widget-button.window-is-open {
+    box-shadow: inset 0 0 0 1px var(--cy-c), inset 0 -3px 0 var(--cy-c), 0 0 10px rgba(248,239,2,.4) !important;
+  }
+  html.mm-on.mm-hud-cyber .widget-button.window-is-open::before { background-color: rgba(248,239,2,.08) !important; }
+  html.mm-on.mm-hud-cyber .widget-button.window-is-open .icon {
+    filter: grayscale(1) sepia(1) hue-rotate(15deg) saturate(5) brightness(1.3) drop-shadow(0 0 4px var(--cy-c));
+  }
+
+  /* ---------- sloty 1–8: scalone w jeden pasek na środku ---------- */
+  html.mm-hud-cyber .bottom-panel-of-bottom-positioner .slots.left,
+  html.mm-hud-cyber .bottom-panel-of-bottom-positioner .skill-usable-slots.left {
+    left: auto !important; right: calc(50% + 2px) !important; transform-origin: right bottom;
+  }
+  html.mm-hud-cyber .bottom-panel-of-bottom-positioner .slots.right,
+  html.mm-hud-cyber .bottom-panel-of-bottom-positioner .skill-usable-slots.right {
+    right: auto !important; left: calc(50% + 2px) !important; transform-origin: left bottom;
+  }
+  /* neonowa listwa pod paskiem: cyjan z lewej, magenta z prawej */
+  html.mm-on.mm-hud-cyber .bottom-panel-of-bottom-positioner .slots::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -3px; height: 2px; pointer-events: none;
+  }
+  html.mm-on.mm-hud-cyber .bottom-panel-of-bottom-positioner .slots.left::after  { background: linear-gradient(90deg, transparent, var(--cy-a)); box-shadow: 0 0 6px var(--cy-a); }
+  html.mm-on.mm-hud-cyber .bottom-panel-of-bottom-positioner .slots.right::after { background: linear-gradient(90deg, var(--cy-b), transparent); box-shadow: 0 0 6px var(--cy-b); }
+  html.mm-on.mm-hud-cyber .bottom-panel-of-bottom-positioner .slots .usable-slot,
+  html.mm-on.mm-hud-cyber .bottom-panel-of-bottom-positioner .skill-usable-slots .skill-usable-slot {
+    margin-right: 3px; border-radius: 0;
+    background: var(--cy-ticks), radial-gradient(circle at 50% 40%, #101a2a, var(--cy-bg) 75%);
+    box-shadow: inset 0 0 0 1px rgba(0,240,255,.3), inset 0 0 8px rgba(0,0,0,.9);
+    transition: box-shadow .12s;
+  }
+  html.mm-on.mm-hud-cyber .bottom-panel-of-bottom-positioner .slots .usable-slot:hover {
+    box-shadow: inset 0 0 0 1px var(--cy-a), inset 0 0 8px rgba(0,0,0,.9), 0 0 10px rgba(0,240,255,.6);
+  }
+  html.mm-on.mm-hud-cyber .bottom-panel-of-bottom-positioner .slots .usable-slot:before {
+    color: var(--cy-c); font-family: var(--cy-font); font-weight: bold; text-shadow: 0 0 3px #000, 0 0 4px rgba(248,239,2,.6);
+  }
+
+  /* ktoś nie lubi animacji (ustawienie systemu) – wyłączamy skaner, glitch i drgania */
+  @media (prefers-reduced-motion: reduce) {
+    html.mm-hud-cyber .mm-hud, html.mm-hud-cyber .mm-hud *, html.mm-hud-cyber .mm-hud::after,
+    html.mm-hud-cyber .hud-container .heroname, html.mm-hud-cyber .widget-button .icon { animation: none !important; }
+  }
 
   /* ========== Okno ustawień motywu ========== */
   .mm-settings { width: 300px; padding: 6px 8px 8px; color: var(--mm-text, #ddd); font-size: 12px; }
@@ -917,7 +1099,9 @@
     root.classList.toggle('mm-on', settings.enabled);
     root.classList.toggle('mm-tint', settings.tintOrnaments);
     root.classList.toggle('mm-lootlog', settings.lootlog);
+    root.classList.toggle('mm-hud-panel', PANEL_LAYOUTS.includes(settings.hudLayout));
     root.classList.toggle('mm-hud-card', settings.hudLayout === 'card');
+    root.classList.toggle('mm-hud-cyber', settings.hudLayout === 'cyber');
     hud.sync();
   }
 
@@ -941,7 +1125,7 @@
           <div class="mm-hud-portrait"></div>
         </div>
         <div class="mm-hud-body">
-          <div class="mm-hud-nick"></div>
+          <div class="mm-hud-head"><div class="mm-hud-nick"></div><span class="mm-hud-tag"></span></div>
           <div class="mm-hud-row">
             <div class="mm-hud-label">Życie <b data-v="hp"></b></div>
             <div class="mm-hud-bar mm-hud-hp"><i></i></div>
@@ -954,6 +1138,7 @@
             <div class="mm-hud-label">Wyczerpanie <b data-v="ttl"></b></div>
             <div class="mm-hud-bar mm-hud-ttl"><i></i></div>
           </div>
+          <div class="mm-hud-sys"></div>
         </div>`;
       lastImg = '';
       column().appendChild(el);
@@ -965,6 +1150,10 @@
     function setText(key, txt) {
       const b = el.querySelector(`[data-v="${key}"]`);
       if (b.textContent !== txt) b.textContent = txt;
+    }
+    function setTag(sel, txt) {
+      const t = el.querySelector(sel);
+      if (t.textContent !== txt) t.textContent = txt;
     }
     const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
@@ -1001,6 +1190,14 @@
       // Nick, poziom, strój (pierwsza klatka – postać przodem)
       el.querySelector('.mm-hud-nick').textContent = d.nick || '';
       el.querySelector('.mm-hud-lvl').textContent = lvl + (d.prof || '');
+      setTag('.mm-hud-tag', 'LVL ' + lvl + (d.prof || ''));
+
+      // linia statusu (widoczna w układzie Cyberpunk): mapa i współrzędne albo alarm przy niskim życiu
+      const map = W.Engine.map && W.Engine.map.d;
+      const pos = d.x != null ? ` [${d.x},${d.y}]` : '';
+      setTag('.mm-hud-sys', hp / maxhp < 0.3
+        ? `!! KRYTYCZNE ŻYCIE // ${Math.round(hp / maxhp * 100)}%`
+        : `SEKTOR // ${(map && map.name) || '???'}${pos}`);
       // gra trzyma gotowy, wczytany obrazek stroju w Engine.hero.sprite (4×4 klatki po 32×48);
       // gdyby go nie było, składamy adres z danych postaci
       const sprite = W.Engine.hero.sprite;
@@ -1033,7 +1230,7 @@
       }
     }
     function sync() {
-      if (settings.hudLayout === 'card') enable();
+      if (PANEL_LAYOUTS.includes(settings.hudLayout)) enable();
       else disable();
     }
     return { sync };
@@ -1704,7 +1901,7 @@
         d.classList.toggle('active', d.dataset.accent.toLowerCase() === settings.accent.toLowerCase()));
       el.querySelectorAll('.mm-layout').forEach((d) =>
         d.classList.toggle('active', d.dataset.layout === settings.hudLayout));
-      el.querySelector('.mm-slot-row').style.opacity = settings.hudLayout === 'card' ? '1' : '.4';
+      el.querySelector('.mm-slot-row').style.opacity = PANEL_LAYOUTS.includes(settings.hudLayout) ? '1' : '.4';
     };
 
     el.querySelectorAll('.mm-layout').forEach((d) => {
