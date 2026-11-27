@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      5.4.0
+// @version      5.7.0
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -40,15 +40,23 @@
     lootlog: true,       // kolorowanie okien Lootloga
     hudLayout: 'classic',// 'classic' = HUD gry, 'card' = Karta postaci, 'cyber' = Cyberpunk
     slotScale: 1.3,      // wielkość slotów 1–8 na dole (układy z kartą)
+    // własne ustawienia układów z kartą (działają w każdym z nich)
+    hudPos: 'column',    // 'column' = nad ekwipunkiem, 'bottom' = na dole nad slotami
+    hudPortrait: 'auto', // 'auto' = jak w układzie, 'show' = pokaż postać, 'hide' = ukryj
+    hudSlots: 'auto',    // 'auto' = jak w układzie, 'merged' = razem na środku, 'split' = po bokach
   };
 
   const HUD_LAYOUTS = [
     { id: 'classic', name: 'Klasyczny', desc: 'Kula życia i paski gry na dole mapy' },
     { id: 'card',    name: 'Karta postaci', desc: 'Strój i paski nad eq, płaskie ikony, większe sloty' },
     { id: 'cyber',   name: 'Cyberpunk', desc: 'Neonowy terminal, glitch, sloty 1–8 razem na środku' },
+    { id: 'dusk',    name: 'Zmierzch', desc: 'Fiolet i zachód słońca, portret w wirze, świetliki' },
+    { id: 'pixel',   name: 'Pikselowy', desc: 'Styl gier blokowych: wypukłe ramki, grube paski z ikonami, hotbar' },
   ];
   // układy, w których karta z paskami stoi nad ekwipunkiem, a kula życia znika
-  const PANEL_LAYOUTS = ['card', 'cyber'];
+  const PANEL_LAYOUTS = ['card', 'cyber', 'dusk', 'pixel'];
+  // układy ze slotami 1–8 złączonymi w jeden pasek na środku
+  const MERGED_SLOT_LAYOUTS = ['cyber', 'dusk', 'pixel'];
 
   const PRESETS = [
     { name: 'Złoto',    accent: '#e0a33a', bg: '#141416' },
@@ -140,6 +148,32 @@
     + "%3C/g%3E"
     + "%3Cpath d='M15.3 12.6l4.3-2.9-3.9-4.2' fill='none' stroke='%23ece7dd' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E"
     + "%3C/svg%3E";
+
+  // Pikselowe ikonki do układu „Pikselowy” – rysowane prostokątami 1×1 (każdy: [x, y, szer., wys., kolor])
+  const pxIcon = (w, h, rects) => 'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">`
+    + rects.map(([x, y, rw, rh, c]) => `<rect x="${x}" y="${y}" width="${rw}" height="${rh}" fill="${c}"/>`).join('')
+    + '</svg>');
+  const PX_HEART = pxIcon(9, 8, [ // serce z czarnym obrysem i odblaskiem
+    [1, 0, 2, 1, '#000'], [6, 0, 2, 1, '#000'], [0, 1, 1, 3, '#000'], [3, 1, 3, 1, '#000'], [8, 1, 1, 3, '#000'],
+    [1, 1, 2, 1, '#e8323a'], [6, 1, 2, 1, '#e8323a'], [1, 2, 7, 2, '#e8323a'], [2, 2, 1, 1, '#fff'],
+    [1, 4, 1, 1, '#000'], [7, 4, 1, 1, '#000'], [2, 4, 5, 1, '#b81f27'], [2, 5, 1, 1, '#000'], [6, 5, 1, 1, '#000'],
+    [3, 5, 3, 1, '#b81f27'], [3, 6, 1, 1, '#000'], [5, 6, 1, 1, '#000'], [4, 6, 1, 1, '#8a141b'], [4, 7, 1, 1, '#000'],
+  ]);
+  const PX_GEM = pxIcon(7, 7, [ // zielony kryształ doświadczenia
+    [3, 0, 1, 1, '#000'], [2, 1, 1, 1, '#000'], [4, 1, 1, 1, '#000'], [1, 2, 1, 1, '#000'], [5, 2, 1, 1, '#000'],
+    [0, 3, 1, 1, '#000'], [6, 3, 1, 1, '#000'], [1, 4, 1, 1, '#000'], [5, 4, 1, 1, '#000'], [2, 5, 1, 1, '#000'],
+    [4, 5, 1, 1, '#000'], [3, 6, 1, 1, '#000'],
+    [3, 1, 1, 1, '#d8ff8a'], [2, 2, 3, 1, '#8fe03a'], [1, 3, 5, 1, '#6abe30'], [2, 4, 3, 1, '#4a9a1c'], [3, 5, 1, 1, '#2f6b10'],
+    [2, 2, 1, 1, '#d8ff8a'],
+  ]);
+  const PX_HOURGLASS = pxIcon(7, 9, [ // klepsydra (wyczerpanie)
+    [0, 0, 7, 1, '#000'], [0, 8, 7, 1, '#000'], [1, 1, 1, 1, '#000'], [5, 1, 1, 1, '#000'], [1, 7, 1, 1, '#000'],
+    [5, 7, 1, 1, '#000'], [1, 2, 1, 1, '#000'], [5, 2, 1, 1, '#000'], [1, 6, 1, 1, '#000'], [5, 6, 1, 1, '#000'],
+    [2, 3, 1, 1, '#000'], [4, 3, 1, 1, '#000'], [2, 5, 1, 1, '#000'], [4, 5, 1, 1, '#000'], [3, 4, 1, 1, '#f6c35b'],
+    [2, 1, 3, 1, '#cfe8ff'], [2, 2, 3, 1, '#f6c35b'], [3, 3, 1, 1, '#f6c35b'],
+    [2, 6, 3, 1, '#e8a33c'], [2, 7, 3, 1, '#c97b2a'], [3, 5, 1, 1, '#f6c35b'],
+  ]);
 
   const THEME_CSS = `
   :root {
@@ -244,6 +278,51 @@
   html.mm-on .btn-min.gold-btn,
   html.mm-on .btn-min.credits-btn {
     background-color: color-mix(in srgb, var(--mm-accent) 45%, #000) !important;
+  }
+
+  /* ========== Okna przezroczyste (np. przelogowanie) – bez szarej ramki gry (#ccc) ========== */
+  html.mm-on .border-window.transparent .border-image {
+    background: color-mix(in srgb, var(--mm-bg) 82%, transparent) !important;
+    box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--mm-border), 0 6px 18px rgba(0,0,0,.6) !important;
+  }
+
+  /* ========== Ramka okien z runami (window-frame.png) – zdejmujemy ją wszędzie ==========
+     Czerwone runy po bokach okienek (np. „Za 4 s przełączysz na…”) to boczne pasy tej grafiki.
+     Niektóre okna (komunikaty mAlert, okna przy innym skalowaniu) nie łapały się na regułę
+     ".border-window:not(.transparent)", więc ramkę zdejmujemy z każdego okna i komunikatu. */
+  html.mm-on .border-window,
+  html.mm-on .border-window.transparent,
+  html.mm-on .mAlert,
+  html.mm-on [class*="mAlert"] .border-window {
+    border-image-source: none !important;
+  }
+
+  /* ========== Dolne paski okien (np. Łupy: licznik, Akceptuj) ==========
+     Pasek gry wychodzi 10 px poza treść okna i miał szare tło (--mm-bg-3) – „wystawał” po bokach.
+     W oknach motywu robimy go przezroczystym, zostaje tylko linia oddzielająca. */
+  html.mm-on .border-window .bottom-bar,
+  html.mm-on .border-window .c-window__bottom-bar,
+  html.mm-on .border-window .bottom-bar .interface-element-bottom-bar-background-stretch,
+  html.mm-on .border-window .c-window__bottom-bar .interface-element-bottom-bar-background-stretch,
+  html.mm-on .border-window .bottom-bar .interface-element-bottom-bar-background,
+  html.mm-on .border-window .c-window__bottom-bar .interface-element-bottom-bar-background {
+    background: transparent !important;
+    border-image-source: none !important;
+    border-color: transparent !important;
+  }
+  html.mm-on .border-window .bottom-bar,
+  html.mm-on .border-window .c-window__bottom-bar {
+    box-shadow: inset 0 1px 0 var(--mm-border-soft) !important;
+  }
+  html.mm-on .border-window .bottom-bar .interface-element-bottom-bar-background-stretch,
+  html.mm-on .border-window .c-window__bottom-bar .interface-element-bottom-bar-background-stretch {
+    box-shadow: none !important;
+  }
+
+  /* ========== Brązowe „wypustki” dolnego paska (2. rząd przycisków) – w kolorze motywu ========== */
+  html.mm-on .interface-layer .positioner.bottom .bg-additional-widget-left,
+  html.mm-on .interface-layer .positioner.bottom .bg-additional-widget-right {
+    filter: var(--mm-tint) brightness(.55);
   }
 
   /* ========== Okna ========== */
@@ -648,6 +727,20 @@
   /* karta stoi na górze prawej kolumny, nad ekwipunkiem i statystykami –
      resztę kolumny przesuwamy w dół o --mm-hud-h */
   html.mm-hud-panel { --mm-hud-h: 100px; }
+  /* opcja „Paski życia/EXP: Na dole” – kolumna zostaje jak w grze, karta stoi nad slotami */
+  html.mm-hud-panel.mm-hud-bottom { --mm-hud-h: 0px !important; }
+  html.mm-hud-bottom .mm-hud {
+    top: auto; left: 50%; width: 320px; margin-left: -160px;
+    bottom: calc(40px * var(--mm-slot-scale, 1.3) + 12px);
+  }
+  /* opcja „Postać obok pasków” – nadpisuje to, co ustawia układ */
+  html.mm-portrait-hide .mm-hud-left { display: none !important; }
+  html.mm-portrait-show .mm-hud-left { display: flex !important; }
+  html.mm-portrait-show.mm-hud-cyber .mm-hud-lvl { display: none; } /* Cyberpunk ma poziom w znaczniku LVL */
+  html.mm-hud-cyber .mm-hud-portrait {
+    border-radius: 0; background-color: rgba(0,240,255,.05);
+    box-shadow: inset 0 0 0 1px rgba(0,240,255,.45), inset 0 0 12px rgba(0,0,0,.8);
+  }
   html.mm-hud-panel .right-main-column-wrapper > .character_wrapper { top: var(--mm-hud-h) !important; }
   html.mm-hud-panel .right-main-column-wrapper > .inventory_wrapper { top: calc(200px + var(--mm-hud-h)) !important; }
   html.mm-hud-panel .right-main-column-wrapper > .bottom-wrapper { top: calc(406px + var(--mm-hud-h)) !important; }
@@ -922,13 +1015,13 @@
     filter: grayscale(1) sepia(1) hue-rotate(15deg) saturate(5) brightness(1.3) drop-shadow(0 0 4px var(--cy-c));
   }
 
-  /* ---------- sloty 1–8: scalone w jeden pasek na środku ---------- */
-  html.mm-hud-cyber .bottom-panel-of-bottom-positioner .slots.left,
-  html.mm-hud-cyber .bottom-panel-of-bottom-positioner .skill-usable-slots.left {
+  /* ---------- sloty 1–8: scalone w jeden pasek na środku (Cyberpunk, Zmierzch) ---------- */
+  html.mm-slots-merged .bottom-panel-of-bottom-positioner .slots.left,
+  html.mm-slots-merged .bottom-panel-of-bottom-positioner .skill-usable-slots.left {
     left: auto !important; right: calc(50% + 2px) !important; transform-origin: right bottom;
   }
-  html.mm-hud-cyber .bottom-panel-of-bottom-positioner .slots.right,
-  html.mm-hud-cyber .bottom-panel-of-bottom-positioner .skill-usable-slots.right {
+  html.mm-slots-merged .bottom-panel-of-bottom-positioner .slots.right,
+  html.mm-slots-merged .bottom-panel-of-bottom-positioner .skill-usable-slots.right {
     right: auto !important; left: calc(50% + 2px) !important; transform-origin: left bottom;
   }
   /* neonowa listwa pod paskiem: cyjan z lewej, magenta z prawej */
@@ -949,6 +1042,301 @@
   }
   html.mm-on.mm-hud-cyber .bottom-panel-of-bottom-positioner .slots .usable-slot:before {
     color: var(--cy-c); font-family: var(--cy-font); font-weight: bold; text-shadow: 0 0 3px #000, 0 0 4px rgba(248,239,2,.6);
+  }
+
+  /* =====================================================================
+     Układ HUD: ZMIERZCH – fiolet, zachód słońca, portret w wirze (pod efekt z notyfikatora)
+     ===================================================================== */
+  html.mm-hud-dusk {
+    --mm-hud-h: 100px;
+    --dk-a: #c084fc; --dk-b: #a855f7; --dk-c: #f0abfc; --dk-sun: #fb923c; --dk-red: #f43f5e;
+    --dk-bg: #0b0614; --dk-bg2: #1a0b2e;
+    --dk-glow: rgba(168,85,247,.5);
+    --dk-font: Georgia, "Palatino Linotype", "Times New Roman", serif;
+    --dk-icon: grayscale(1) sepia(1) hue-rotate(225deg) saturate(2.6) brightness(1.15);
+  }
+
+  /* ---------- karta ---------- */
+  html.mm-hud-dusk .mm-hud {
+    border: 1px solid rgba(192,132,252,.5); border-radius: 14px; gap: 10px; padding: 6px 10px 6px 4px;
+    background:
+      radial-gradient(120% 90% at 0% 100%, rgba(251,146,60,.2), transparent 55%),
+      radial-gradient(90% 120% at 100% 0%, rgba(168,85,247,.32), transparent 60%),
+      linear-gradient(160deg, var(--dk-bg2), var(--dk-bg));
+    box-shadow: 0 0 18px var(--dk-glow), inset 0 0 22px rgba(88,28,135,.55), 0 4px 12px rgba(0,0,0,.6);
+    color: #efe4ff; overflow: hidden;
+  }
+  html.mm-hud-dusk .mm-hud::after { /* świetliki dryfujące w górę */
+    content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+    background:
+      radial-gradient(circle, rgba(240,171,252,.9) 0 1px, transparent 2px) 0 0 / 61px 47px,
+      radial-gradient(circle, rgba(251,146,60,.8) 0 1px, transparent 2px) 23px 19px / 83px 59px,
+      radial-gradient(circle, rgba(192,132,252,.7) 0 1px, transparent 1.5px) 41px 7px / 37px 71px;
+    animation: mm-dk-fireflies 14s linear infinite; opacity: .55;
+  }
+  @keyframes mm-dk-fireflies {
+    to { background-position: 0 -94px, 23px -99px, 41px -135px; }
+  }
+  /* portret w świecącym, obracającym się wirze */
+  html.mm-hud-dusk .mm-hud-left { flex: 0 0 62px; position: relative; justify-content: center; }
+  html.mm-hud-dusk .mm-hud-left::before {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px;
+    border-radius: 50%; pointer-events: none;
+    background: conic-gradient(from 0deg, transparent, var(--dk-a), transparent 30%, var(--dk-c), transparent 60%, var(--dk-sun), transparent 85%);
+    -webkit-mask: radial-gradient(circle, transparent 27px, #000 28px, #000 30px, transparent 31px);
+    mask: radial-gradient(circle, transparent 27px, #000 28px, #000 30px, transparent 31px);
+    filter: drop-shadow(0 0 4px var(--dk-b));
+    animation: mm-dk-spin 7s linear infinite;
+  }
+  @keyframes mm-dk-spin { to { transform: rotate(360deg); } }
+  html.mm-hud-dusk .mm-hud-portrait {
+    width: 52px; height: 52px; border-radius: 50%;
+    background-color: rgba(46,16,80,.85);
+    box-shadow: 0 0 14px rgba(168,85,247,.75), inset 0 0 12px rgba(0,0,0,.85);
+  }
+  html.mm-hud-dusk .mm-hud-lvl {
+    position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 1;
+    background: linear-gradient(180deg, #3b1764, #1a0b2e); border: 1px solid var(--dk-a); color: #f5e8ff;
+    text-shadow: 0 0 6px var(--dk-b); box-shadow: 0 0 8px var(--dk-glow);
+  }
+  html.mm-hud-dusk .mm-hud-nick {
+    font-family: var(--dk-font); font-style: italic; font-size: 13px; letter-spacing: .3px;
+    color: #f3e8ff; text-shadow: 0 0 8px var(--dk-b), 0 0 16px rgba(168,85,247,.55);
+  }
+  html.mm-hud-dusk .mm-hud > .lagmeter { filter: var(--dk-icon); }
+  html.mm-hud-dusk .mm-hud-label { font-size: 10px; font-variant: small-caps; letter-spacing: .5px; color: rgba(216,180,254,.75); }
+  html.mm-hud-dusk .mm-hud-label b { color: #f5ecff; font-variant: normal; letter-spacing: 0; }
+  html.mm-hud-dusk .mm-hud-bar {
+    height: 6px; border-radius: 4px; background: rgba(255,255,255,.06);
+    box-shadow: inset 0 0 0 1px rgba(192,132,252,.22);
+  }
+  html.mm-hud-dusk .mm-hud-bar > i { position: relative; overflow: hidden; border-radius: 4px; }
+  html.mm-hud-dusk .mm-hud-bar > i::after { /* światło przesuwające się po pasku */
+    content: ""; position: absolute; top: 0; bottom: 0; width: 40%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent);
+    animation: mm-dk-shine 3.2s ease-in-out infinite;
+  }
+  @keyframes mm-dk-shine { from { left: -40%; } 60%, to { left: 110%; } }
+  html.mm-hud-dusk .mm-hud-hp  > i { background: linear-gradient(90deg, #9f1239, var(--dk-red), var(--dk-c)); box-shadow: 0 0 8px rgba(244,63,94,.6); }
+  html.mm-hud-dusk .mm-hud-exp > i { background: linear-gradient(90deg, #6d28d9, var(--dk-b), var(--dk-a)); box-shadow: 0 0 8px var(--dk-glow); }
+  html.mm-hud-dusk .mm-hud-ttl > i { background: linear-gradient(90deg, #c2410c, var(--dk-sun), #fde68a); box-shadow: 0 0 8px rgba(251,146,60,.55); }
+  /* niskie życie: karta pulsuje czerwienią, wir przyspiesza */
+  html.mm-hud-dusk .mm-hud.mm-hud-low { animation: mm-dk-danger 1.4s ease-in-out infinite; }
+  html.mm-hud-dusk .mm-hud.mm-hud-low .mm-hud-left::before { animation-duration: 1.6s; }
+  @keyframes mm-dk-danger {
+    50% { border-color: var(--dk-red); box-shadow: 0 0 22px rgba(244,63,94,.7), inset 0 0 22px rgba(159,18,57,.6), 0 4px 12px rgba(0,0,0,.6); }
+  }
+
+  /* ---------- górny panel: niebo o zmierzchu z łuną na dole ---------- */
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container {
+    background:
+      radial-gradient(55% 45% at 50% 100%, rgba(251,146,60,.38), transparent 75%),
+      radial-gradient(80% 70% at 50% 0%, rgba(168,85,247,.3), transparent 70%),
+      linear-gradient(180deg, #24103d, #140a24 70%, var(--dk-bg)) !important;
+    border-radius: 0 0 18px 18px;
+    box-shadow: inset 0 0 0 1px rgba(192,132,252,.45), inset 0 -2px 0 rgba(251,146,60,.55),
+      0 0 18px var(--dk-glow), 0 6px 16px rgba(0,0,0,.6);
+    color: #efe4ff;
+    filter: none !important;
+  }
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container::before,
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container::after {
+    content: ""; position: absolute; left: 24px; right: 24px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(192,132,252,.55), transparent);
+  }
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container::before { top: 21px; }
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container::after  { top: 39px; }
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container .heroname {
+    color: #f3e8ff !important; font-family: var(--dk-font); font-style: italic;
+    text-shadow: 0 0 8px var(--dk-b), 0 0 18px rgba(168,85,247,.6);
+  }
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container .herolvl,
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container .world-name { color: rgba(216,180,254,.8); }
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container .location-id { color: var(--dk-sun) !important; }
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container .herogold,
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container .herocredits { color: #fde7c7; }
+  html.mm-on.mm-hud-dusk .interface-layer .positioner.top .hud-container .hero_class { filter: var(--dk-icon) drop-shadow(0 0 3px var(--dk-b)); }
+
+  /* ---------- ikony przycisków: fioletowe kamienie z poświatą, otwarte okno = pomarańczowa łuna ---------- */
+  html.mm-on.mm-hud-dusk .widget-button {
+    background: radial-gradient(circle at 50% 28%, #2f1650, #0d0717 75%) !important;
+    border-color: #000 !important; border-radius: 12px !important;
+    box-shadow: inset 0 0 0 1px rgba(192,132,252,.35), inset 0 -6px 10px rgba(0,0,0,.5), 0 0 6px rgba(168,85,247,.25) !important;
+    filter: none; transition: box-shadow .2s, transform .2s;
+  }
+  html.mm-on.mm-hud-dusk .widget-button::before { box-shadow: none !important; border-radius: 10px; }
+  html.mm-on.mm-hud-dusk .widget-button .icon {
+    filter: var(--dk-icon) drop-shadow(0 0 3px rgba(192,132,252,.8));
+    transition: filter .2s, transform .2s;
+  }
+  html.mm-on.mm-hud-dusk .widget-button:hover {
+    box-shadow: inset 0 0 0 1px var(--dk-a), inset 0 -6px 10px rgba(0,0,0,.4), 0 0 14px var(--dk-glow) !important;
+  }
+  html.mm-on.mm-hud-dusk .widget-button:hover .icon {
+    filter: var(--dk-icon) brightness(1.35) drop-shadow(0 0 6px var(--dk-c));
+    transform: translateY(-1px) scale(1.06);
+  }
+  html.mm-on.mm-hud-dusk .widget-button.window-is-open {
+    box-shadow: inset 0 0 0 1px var(--dk-sun), inset 0 -6px 10px rgba(0,0,0,.4), 0 0 14px rgba(251,146,60,.5) !important;
+  }
+  html.mm-on.mm-hud-dusk .widget-button.window-is-open::before {
+    background: radial-gradient(circle at 50% 100%, rgba(251,146,60,.25), transparent 70%) !important;
+  }
+  html.mm-on.mm-hud-dusk .widget-button.window-is-open .icon {
+    filter: grayscale(1) sepia(1) hue-rotate(-10deg) saturate(3.5) brightness(1.25) drop-shadow(0 0 5px var(--dk-sun));
+  }
+
+  /* ---------- sloty 1–8: jeden pasek na środku, pod nim łuna horyzontu ---------- */
+  html.mm-on.mm-hud-dusk .bottom-panel-of-bottom-positioner .slots::after {
+    content: ""; position: absolute; left: -6px; right: -6px; bottom: -6px; height: 10px; pointer-events: none;
+    filter: blur(3px);
+  }
+  html.mm-on.mm-hud-dusk .bottom-panel-of-bottom-positioner .slots.left::after  { background: linear-gradient(90deg, transparent, rgba(168,85,247,.8), rgba(251,146,60,.9)); }
+  html.mm-on.mm-hud-dusk .bottom-panel-of-bottom-positioner .slots.right::after { background: linear-gradient(90deg, rgba(251,146,60,.9), rgba(168,85,247,.8), transparent); }
+  html.mm-on.mm-hud-dusk .bottom-panel-of-bottom-positioner .slots .usable-slot,
+  html.mm-on.mm-hud-dusk .bottom-panel-of-bottom-positioner .skill-usable-slots .skill-usable-slot {
+    margin-right: 3px; border-radius: 9px;
+    background: radial-gradient(circle at 50% 30%, #2a1446, #0d0717 78%);
+    box-shadow: inset 0 0 0 1px rgba(192,132,252,.4), inset 0 0 8px rgba(0,0,0,.85), 0 0 6px rgba(168,85,247,.3);
+    transition: box-shadow .2s;
+  }
+  html.mm-on.mm-hud-dusk .bottom-panel-of-bottom-positioner .slots .usable-slot:hover {
+    box-shadow: inset 0 0 0 1px var(--dk-c), inset 0 0 8px rgba(0,0,0,.85), 0 0 14px var(--dk-glow);
+  }
+  html.mm-on.mm-hud-dusk .bottom-panel-of-bottom-positioner .slots .usable-slot:before {
+    color: var(--dk-c); font-family: var(--dk-font); font-style: italic; font-weight: bold;
+    text-shadow: 0 0 4px var(--dk-b), 0 0 2px #000;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html.mm-hud-dusk .mm-hud, html.mm-hud-dusk .mm-hud *, html.mm-hud-dusk .mm-hud::after,
+    html.mm-hud-dusk .mm-hud *::before, html.mm-hud-dusk .mm-hud *::after { animation: none !important; }
+  }
+
+  /* =====================================================================
+     Układ HUD: PIKSELOWY – styl gier blokowych (wypukłe ramki, ostre krawędzie, twarde cienie)
+     ===================================================================== */
+  html.mm-hud-pixel {
+    --mm-hud-h: 100px;
+    --px-font: "Courier New", Consolas, monospace;
+    --px-panel: rgba(28,28,32,.9);
+    /* wypukła ramka: czarny obrys, jasna krawędź lewo-góra, ciemna prawo-dół */
+    --px-bevel: inset 0 0 0 2px #000, inset 4px 4px 0 rgba(255,255,255,.16), inset -4px -4px 0 rgba(0,0,0,.45);
+    /* wklęsłe pole (slot): ciemna krawędź lewo-góra, jasna prawo-dół */
+    --px-slot: inset 2px 2px 0 #121212, inset -2px -2px 0 #5c5c5c, 0 0 0 1px #000;
+    --px-shadow: 2px 2px 0 #2b2b2b;
+  }
+
+  /* ---------- karta ---------- */
+  html.mm-hud-pixel .mm-hud {
+    border: 0; border-radius: 0; padding: 8px 9px 8px 8px; gap: 8px;
+    background: var(--px-panel);
+    box-shadow: var(--px-bevel), 4px 4px 0 rgba(0,0,0,.35);
+    font-family: var(--px-font); font-weight: bold; color: #fff;
+    image-rendering: pixelated;
+  }
+  html.mm-hud-pixel .mm-hud-left { flex: 0 0 48px; gap: 2px; }
+  html.mm-hud-pixel .mm-hud-portrait {
+    border-radius: 0; background-color: #2b2b2b; box-shadow: var(--px-slot);
+  }
+  html.mm-hud-pixel .mm-hud-lvl { /* poziom jak licznik doświadczenia: zielony z twardym cieniem */
+    background: none; border: 0; padding: 0; border-radius: 0;
+    color: #80ff20; font-size: 12px; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+  }
+  html.mm-hud-pixel .mm-hud-nick { color: #fff; font-size: 12px; text-shadow: var(--px-shadow); padding-right: 20px; }
+  html.mm-hud-pixel .mm-hud-body { justify-content: space-between; }
+  /* wiersz = ikonka + gruby pasek z wartością w środku */
+  html.mm-hud-pixel .mm-hud-row { position: relative; padding-left: 17px; }
+  html.mm-hud-pixel .mm-hud-row::before {
+    content: ""; position: absolute; left: 0; top: 50%; width: 13px; height: 13px; margin-top: -7px;
+    background: center / contain no-repeat; image-rendering: pixelated;
+  }
+  html.mm-hud-pixel .mm-hud-row:has(.mm-hud-hp)::before  { background-image: url("${PX_HEART}"); }
+  html.mm-hud-pixel .mm-hud-row:has(.mm-hud-exp)::before { background-image: url("${PX_GEM}"); }
+  html.mm-hud-pixel .mm-hud-row:has(.mm-hud-ttl)::before { background-image: url("${PX_HOURGLASS}"); }
+  html.mm-hud-pixel .mm-hud-label { /* nazwa znika (jest ikonka i dymek), wartość leży na pasku */
+    position: absolute; left: 17px; right: 0; top: 0; bottom: 0; z-index: 1; pointer-events: none;
+    justify-content: center; align-items: center; font-size: 0;
+  }
+  html.mm-hud-pixel .mm-hud-label b { font-size: 10px; color: #fff; font-weight: bold; text-shadow: 1px 1px 0 #3f3f3f, 1px 1px 1px #000; }
+  html.mm-hud-pixel .mm-hud-bar {
+    height: 13px; border-radius: 0; background: #1b1b1b;
+    box-shadow: 0 0 0 1px #000, inset 0 2px 0 rgba(0,0,0,.55);
+  }
+  html.mm-hud-pixel .mm-hud-bar > i {
+    border-radius: 0;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,.3), inset 0 2px 0 rgba(255,255,255,.3);
+    transition: width .4s steps(6); /* pasek „skacze” jak w grze pikselowej */
+  }
+  html.mm-hud-pixel .mm-hud-hp  > i { background: #c62828; }
+  html.mm-hud-pixel .mm-hud-exp > i { background: #5cae22; }
+  html.mm-hud-pixel .mm-hud-ttl > i { background: #2f6fd0; }
+  /* niskie życie: serce podskakuje, pasek mruga na biało */
+  html.mm-hud-pixel .mm-hud.mm-hud-low .mm-hud-row:has(.mm-hud-hp)::before { animation: mm-px-shake .4s steps(2) infinite; }
+  html.mm-hud-pixel .mm-hud.mm-hud-low .mm-hud-hp > i { animation: mm-px-flash .9s steps(1) infinite; }
+  @keyframes mm-px-shake { 0% { transform: translate(0, -1px); } 50% { transform: translate(1px, 1px); } }
+  @keyframes mm-px-flash { 50% { background: #ff8a8a; } }
+
+  /* ---------- górny panel: wypukła tabliczka z twardymi cieniami ---------- */
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container {
+    background: var(--px-panel) !important; border-radius: 0;
+    box-shadow: var(--px-bevel), 4px 4px 0 rgba(0,0,0,.35);
+    color: #fff; font-family: var(--px-font); font-weight: bold;
+    filter: none !important;
+  }
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container::before,
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container::after {
+    content: ""; position: absolute; left: 6px; right: 6px; height: 2px; pointer-events: none;
+    background: rgba(0,0,0,.5); box-shadow: 0 2px 0 rgba(255,255,255,.08);
+  }
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container::before { top: 20px; }
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container::after  { top: 38px; }
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container * { text-shadow: var(--px-shadow); }
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container .heroname { color: #ffff55 !important; }
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container .location-id { color: #55ff55 !important; }
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container .world-name { color: #55ffff; }
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container .herogold { color: #ffaa00; }
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container .herocredits.herogold { color: #ff55ff; }
+  html.mm-on.mm-hud-pixel .interface-layer .positioner.top .hud-container .hero_class { filter: none; image-rendering: pixelated; }
+
+  /* ---------- ikony przycisków: kamienne klocki, wybrany = biała ramka ---------- */
+  html.mm-on.mm-hud-pixel .widget-button {
+    background: #3c3c3c !important; border: 0 !important; border-radius: 0 !important;
+    box-shadow: inset 0 0 0 2px #000, inset 4px 4px 0 #6a6a6a, inset -4px -4px 0 #232323 !important;
+    filter: none;
+  }
+  html.mm-on.mm-hud-pixel .widget-button::before { box-shadow: none !important; border-radius: 0; }
+  html.mm-on.mm-hud-pixel .widget-button .icon {
+    image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(0,0,0,.6));
+  }
+  html.mm-on.mm-hud-pixel .widget-button:hover {
+    background: #4c4c4c !important;
+    box-shadow: inset 0 0 0 2px #000, inset 0 0 0 4px #c6c6c6, inset -4px -4px 0 #232323 !important;
+  }
+  html.mm-on.mm-hud-pixel .widget-button:hover .icon { transform: translateY(-2px); }
+  html.mm-on.mm-hud-pixel .widget-button.window-is-open {
+    box-shadow: 0 0 0 2px #000, inset 0 0 0 3px #fff, inset 0 0 0 5px #000 !important;
+  }
+  html.mm-on.mm-hud-pixel .widget-button.window-is-open::before { background-color: rgba(255,255,255,.08) !important; }
+
+  /* ---------- sloty 1–8: jeden pasek szybkiego dostępu (hotbar) ---------- */
+  html.mm-on.mm-hud-pixel .bottom-panel-of-bottom-positioner .slots .usable-slot,
+  html.mm-on.mm-hud-pixel .bottom-panel-of-bottom-positioner .skill-usable-slots .skill-usable-slot {
+    margin-right: 2px; border-radius: 0;
+    background: rgba(40,40,44,.82);
+    box-shadow: var(--px-slot);
+    image-rendering: pixelated;
+  }
+  html.mm-on.mm-hud-pixel .bottom-panel-of-bottom-positioner .slots .usable-slot:hover {
+    box-shadow: 0 0 0 1px #000, inset 0 0 0 3px #fff, inset 0 0 0 4px #000;
+  }
+  html.mm-on.mm-hud-pixel .bottom-panel-of-bottom-positioner .slots .usable-slot:before {
+    color: #c6c6c6; font-family: var(--px-font); font-weight: bold; font-size: 9px; text-shadow: 1px 1px 0 #000;
+  }
+  html.mm-on.mm-hud-pixel .bottom-panel-of-bottom-positioner .slots .usable-slot .afterUseBottonItem { border-color: #fff; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html.mm-hud-pixel .mm-hud *, html.mm-hud-pixel .mm-hud *::before { animation: none !important; transition: none !important; }
   }
 
   /* ktoś nie lubi animacji (ustawienie systemu) – wyłączamy skaner, glitch i drgania */
@@ -986,9 +1374,9 @@
   .mm-settings input[type="range"] { width: 120px; accent-color: var(--mm-accent); cursor: pointer; }
   .mm-settings .c-checkbox { padding: 3px 4px; }
   .mm-settings .mm-buttons { display: flex; justify-content: center; margin-top: 10px; }
-  .mm-settings .mm-layouts { display: flex; gap: 6px; }
+  .mm-settings .mm-layouts { display: flex; flex-wrap: wrap; gap: 6px; }
   .mm-settings .mm-layout {
-    flex: 1; padding: 6px; cursor: pointer; text-align: center; border-radius: calc(var(--mm-radius) * .8);
+    flex: 1 1 calc(50% - 3px); box-sizing: border-box; padding: 6px; cursor: pointer; text-align: center; border-radius: calc(var(--mm-radius) * .8);
     background: linear-gradient(180deg, var(--mm-bg-3), var(--mm-bg));
     box-shadow: inset 0 0 0 1px var(--mm-border-soft);
   }
@@ -1102,6 +1490,14 @@
     root.classList.toggle('mm-hud-panel', PANEL_LAYOUTS.includes(settings.hudLayout));
     root.classList.toggle('mm-hud-card', settings.hudLayout === 'card');
     root.classList.toggle('mm-hud-cyber', settings.hudLayout === 'cyber');
+    root.classList.toggle('mm-hud-dusk', settings.hudLayout === 'dusk');
+    root.classList.toggle('mm-hud-pixel', settings.hudLayout === 'pixel');
+    const panel = PANEL_LAYOUTS.includes(settings.hudLayout);
+    const merged = settings.hudSlots === 'auto' ? MERGED_SLOT_LAYOUTS.includes(settings.hudLayout) : settings.hudSlots === 'merged';
+    root.classList.toggle('mm-slots-merged', panel && merged);
+    root.classList.toggle('mm-hud-bottom', panel && settings.hudPos === 'bottom');
+    root.classList.toggle('mm-portrait-show', panel && settings.hudPortrait === 'show');
+    root.classList.toggle('mm-portrait-hide', panel && settings.hudPortrait === 'hide');
     hud.sync();
   }
 
@@ -1115,6 +1511,9 @@
     const heroData = () => W.Engine && W.Engine.hero && W.Engine.hero.d;
     // karta siedzi w prawej kolumnie, nad ekwipunkiem i statystykami
     const column = () => document.querySelector('.interface-layer > .right-column .right-main-column-wrapper');
+    // albo na dole mapy – w dolnym panelu gry, nad slotami 1–8
+    const bottomPanel = () => document.querySelector('.interface-layer .bottom-panel');
+    const host = () => (settings.hudPos === 'bottom' ? bottomPanel() : column());
 
     function build() {
       el = document.createElement('div');
@@ -1126,22 +1525,22 @@
         </div>
         <div class="mm-hud-body">
           <div class="mm-hud-head"><div class="mm-hud-nick"></div><span class="mm-hud-tag"></span></div>
-          <div class="mm-hud-row">
+          <div class="mm-hud-row" title="Życie">
             <div class="mm-hud-label">Życie <b data-v="hp"></b></div>
             <div class="mm-hud-bar mm-hud-hp"><i></i></div>
           </div>
-          <div class="mm-hud-row">
+          <div class="mm-hud-row" title="Doświadczenie">
             <div class="mm-hud-label">Doświadczenie <b data-v="exp"></b></div>
             <div class="mm-hud-bar mm-hud-exp"><i></i></div>
           </div>
-          <div class="mm-hud-row">
+          <div class="mm-hud-row" title="Wyczerpanie">
             <div class="mm-hud-label">Wyczerpanie <b data-v="ttl"></b></div>
             <div class="mm-hud-bar mm-hud-ttl"><i></i></div>
           </div>
           <div class="mm-hud-sys"></div>
         </div>`;
       lastImg = '';
-      column().appendChild(el);
+      host().appendChild(el);
     }
 
     function setBar(cls, frac) {
@@ -1159,7 +1558,10 @@
 
     function update() {
       const d = heroData();
-      if (!d || !column()) return;
+      const h = host();
+      if (!d || !h) return;
+      // zmiana opcji „Paski życia/EXP” – przenosimy kartę między kolumną a dolnym panelem
+      if (el && document.body.contains(el) && el.parentElement !== h) h.appendChild(el);
       if (!el || !document.body.contains(el)) build();
 
       // Życie
@@ -1203,14 +1605,17 @@
       const sprite = W.Engine.hero.sprite;
       const img = sprite && sprite.src ? sprite.src
         : (d.img ? (d.mpath || '') + 'obrazki/postacie' + d.img : '');
-      if (img !== lastImg) {
-        lastImg = img;
-        const p = el.querySelector('.mm-hud-portrait');
+      // ramka portretu ma inny rozmiar w każdym układzie – przeliczamy też po zmianie układu
+      const p = el.querySelector('.mm-hud-portrait');
+      const bw = p.clientWidth || 48, bh = p.clientHeight || 58;
+      const imgKey = img + '|' + bw + 'x' + bh;
+      if (imgKey !== lastImg) {
+        lastImg = imgKey;
         p.style.backgroundImage = img ? `url("${img}")` : 'none';
         const fw = (sprite && sprite.naturalWidth / 4) || 32;
         const fh = (sprite && sprite.naturalHeight / 4) || 48;
-        // pokazujemy pierwszą klatkę, wyśrodkowaną w ramce 48×58
-        p.style.backgroundPosition = `${Math.round((48 - fw) / 2)}px ${Math.max(0, Math.round((58 - fh) / 2))}px`;
+        // pokazujemy pierwszą klatkę, wyśrodkowaną w ramce (48×58 w Karcie, koło 52×52 w Zmierzchu)
+        p.style.backgroundPosition = `${Math.round((bw - fw) / 2)}px ${Math.max(0, Math.round((bh - fh) / 2))}px`;
       }
     }
 
@@ -1865,7 +2270,15 @@
       <div class="mm-layouts">
         ${HUD_LAYOUTS.map((l) => `<div class="mm-layout" data-layout="${l.id}"><b>${l.name}</b><span>${l.desc}</span></div>`).join('')}
       </div>
-      <div class="mm-row mm-slot-row">Wielkość slotów <input type="range" data-k="slotScale" min="1" max="1.6" step="0.05"></div>
+      <div class="mm-hud-opts">
+        <div class="mm-row">Paski życia/EXP <select class="mm-select" data-k="hudPos">
+          <option value="column">Nad ekwipunkiem</option><option value="bottom">Na dole, nad slotami</option></select></div>
+        <div class="mm-row">Postać obok pasków <select class="mm-select" data-k="hudPortrait">
+          <option value="auto">Jak w układzie</option><option value="show">Pokaż</option><option value="hide">Ukryj</option></select></div>
+        <div class="mm-row">Sloty 1–8 <select class="mm-select" data-k="hudSlots">
+          <option value="auto">Jak w układzie</option><option value="merged">Razem na środku</option><option value="split">Po bokach</option></select></div>
+        <div class="mm-row">Wielkość slotów <input type="range" data-k="slotScale" min="1" max="1.6" step="0.05"></div>
+      </div>
 
       <div class="mm-h">Opcje</div>
       ${checkbox('enabled', 'Motyw włączony')}
@@ -1889,7 +2302,7 @@
       presetsBox.appendChild(dot);
     });
 
-    const inputs = el.querySelectorAll('input[data-k]');
+    const inputs = el.querySelectorAll('input[data-k], select[data-k]');
 
     syncInputs = () => {
       inputs.forEach((inp) => {
@@ -1901,7 +2314,11 @@
         d.classList.toggle('active', d.dataset.accent.toLowerCase() === settings.accent.toLowerCase()));
       el.querySelectorAll('.mm-layout').forEach((d) =>
         d.classList.toggle('active', d.dataset.layout === settings.hudLayout));
-      el.querySelector('.mm-slot-row').style.opacity = PANEL_LAYOUTS.includes(settings.hudLayout) ? '1' : '.4';
+      // opcje kart działają tylko w układach z kartą – w „Klasycznym” są wyszarzone
+      const opts = el.querySelector('.mm-hud-opts');
+      const panelOn = PANEL_LAYOUTS.includes(settings.hudLayout);
+      opts.style.opacity = panelOn ? '1' : '.4';
+      opts.style.pointerEvents = panelOn ? '' : 'none';
     };
 
     el.querySelectorAll('.mm-layout').forEach((d) => {
