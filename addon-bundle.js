@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      6.0.0
+// @version      6.0.1
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -1603,6 +1603,23 @@
       const b = el.querySelector(`[data-v="${key}"]`);
       if (b.textContent !== txt) b.textContent = txt;
     }
+    // procent życia z kuli gry: napis w kuli (.hpp), a gdy go brak – wysokość „krwi” (pełna = 78 px)
+    function orbHpp() {
+      // w dolnym panelu bywa kilka kul (np. wzór „-template”) – bierzemy pierwszą z sensownym odczytem
+      const all = document.querySelectorAll('.interface-layer .bottom-panel .hp-indicator');
+      for (const ind of all) {
+        const t = ind.querySelector('.hpp');
+        const v = t ? parseFloat(String(t.textContent).replace(',', '.')) : NaN;
+        if (isFinite(v) && v >= 0 && v <= 100 && String(t.textContent).trim() !== '') return v;
+      }
+      for (const ind of all) {
+        const blood = ind.querySelector('.blood');
+        const bh = blood ? parseFloat(blood.style.height) : NaN;
+        if (isFinite(bh)) return Math.max(0, Math.min(100, bh / 78 * 100));
+      }
+      return null;
+    }
+
     // życie naszej postaci z trwającej walki: { hp, max } albo { hpp } (procent), poza walką null
     function battleHp(d) {
       try {
@@ -1645,14 +1662,28 @@
 
       // Życie
       const ws = d.warrior_stats || {};
-      let hp = ws.hp != null ? ws.hp : d.hp;
-      let maxhp = ws.maxhp || d.maxhp || 1;
+      let hp = +(ws.hp != null ? ws.hp : d.hp);
+      let maxhp = +(ws.maxhp || ws.maxHp || d.maxhp || 0);
+      if (!isFinite(hp)) hp = NaN;
       // w walce gra aktualizuje życie tylko w danych walki (Engine.battle) – dane postaci dopiero po walce
       const fightHp = battleHp(d);
       if (fightHp) {
         if (fightHp.max) maxhp = fightHp.max;
-        hp = fightHp.hp != null ? fightHp.hp : maxhp * fightHp.hpp / 100;
+        hp = fightHp.hp != null ? fightHp.hp : (maxhp || 100) * fightHp.hpp / 100;
       }
+      // Kula życia gry (schowana w układach z kartą, ale gra dalej ją odświeża – na mapie i w walce).
+      // To samo widzi gracz w klasycznym HUD, więc gdy nasz odczyt się z nią nie zgadza albo go brak,
+      // bierzemy procent z kuli.
+      const orb = orbHpp();
+      if (orb != null) {
+        if (!(maxhp > 0)) maxhp = 0;
+        const ours = maxhp > 0 && isFinite(hp) ? hp / maxhp * 100 : NaN;
+        if (!isFinite(ours) || Math.abs(ours - orb) > 1.5) hp = maxhp > 0 ? maxhp * orb / 100 : orb;
+        if (!(maxhp > 0)) maxhp = 100; // bez maksimum pokazujemy sam procent
+      }
+      if (!(maxhp > 0)) maxhp = 1;
+      if (!isFinite(hp)) hp = maxhp;
+      hp = Math.max(0, Math.min(hp, maxhp));
       setBar('.mm-hud-hp', hp / maxhp);
       setText('hp', `${fmt(hp)} / ${fmt(maxhp)}`);
       el.classList.toggle('mm-hud-low', hp / maxhp < 0.3);
