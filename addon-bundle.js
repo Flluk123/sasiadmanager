@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      6.26.1
+// @version      6.32.0
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -2659,6 +2659,30 @@
     transition: color .12s, transform .3s;
   }
   .mm-settings .mm-tile.on .mm-gear { display: flex; }
+  .mm-settings .mm-lock { display: none; }
+  .mm-settings.mm-locked .mm-lock {
+    display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; margin: 4px 0 12px; padding: 16px 18px;
+    border-radius: 8px; background: color-mix(in srgb, #5865f2 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #5865f2 55%, transparent);
+  }
+  .mm-settings .mm-lock b { font-size: 14px; color: #fff; }
+  .mm-settings .mm-lock span { font-size: 11px; line-height: 1.4; color: var(--mm-text-dim, #aaa); max-width: 420px; }
+  .mm-settings .mm-lock .mm-lock-btn { padding: 8px 22px; font-size: 12px; }
+  .mm-settings .mm-lock em { font-style: normal; font-size: 11px; color: #ff8a80; }
+  .mm-settings .mm-lock em:empty { display: none; }
+  .mm-settings.mm-locked .mm-tiles { opacity: .35; filter: grayscale(1); pointer-events: none; user-select: none; }
+  .mm-settings.mm-locked .mm-dc .mm-dc-in { display: none; }
+  .mm-settings .mm-dc { margin-top: auto; padding: 8px 4px 6px; display: flex; flex-direction: column; gap: 6px; }
+  .mm-settings .mm-dc + .mm-nav-foot { margin-top: 0; }
+  .mm-settings .mm-dc-user { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--mm-text, #ddd); overflow: hidden; }
+  .mm-settings .mm-dc-user img { width: 22px; height: 22px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px #5865f2; }
+  .mm-settings .mm-dc-user span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mm-settings .mm-dc-btn {
+    cursor: pointer; text-align: center; font: bold 10.5px/1.2 Arial, sans-serif; color: #fff; padding: 6px 4px; border-radius: 5px;
+    background: #5865f2; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15);
+  }
+  .mm-settings .mm-dc-btn:hover { background: #4752c4; }
+  .mm-settings .mm-dc-out { background: transparent; color: var(--mm-text-dim, #aaa); box-shadow: inset 0 0 0 1px var(--mm-border-soft, #555); }
+  .mm-settings .mm-dc-out:hover { background: rgba(255,255,255,.06); }
   .mm-settings .mm-gear:hover { color: var(--mm-accent); transform: rotate(60deg); box-shadow: inset 0 0 0 1px var(--mm-accent); }
   .mm-settings .mm-back {
     display: inline-block; margin-bottom: 8px; padding: 4px 10px; cursor: pointer; font-weight: bold; font-size: 11px; border-radius: 5px;
@@ -3679,7 +3703,15 @@
     // Na start wszystkie wyłączone – każdy włącza sobie, co chce (zapisane wybory zostają).
     enabled: {
       colossus: false, notif: false, loot: false, aura: false, party: false, relog: false,
-      rewards: false, aot: false, first: false, split: false, wheel: false, trade: false, llw: false, today: false, skillsets: false,
+      rewards: false, aot: false, first: false, split: false, wheel: false, trade: false, llw: false, today: false, skillsets: false, fightblock: false, bosstags: false,
+    },
+    bosstags: {            // Monster Tags – dla kogo plakietki
+      titan: true, colossus: true, heros: true, elites: false,
+      names: true,         // nazwa i poziom pod plakietką
+    },
+    fightblock: {          // Fight Block – co blokować
+      friends: true, clan: true, allies: true,
+      notify: true,        // komunikat w grze przy zablokowanym ataku
     },
     skillsets: {           // Zestawy umiejętności
       list: [],            // zapisane zestawy { v, name, prof, lvl, at, skills: [[id, poziom, nazwa]], sel: [szybki pasek] }
@@ -5022,6 +5054,92 @@
         }, true);
       },
       refresh: update,
+    };
+  })();
+
+  /* ---------- LOGOWANIE PRZEZ DISCORD (dobrowolne) ----------
+     Klik „Zaloguj przez Discord” -> okno serwera dodatku (/login) -> Discord -> serwer zapisuje gracza.
+     Dodatek odbiera przepustkę z /session?state=… (losowy state zna tylko on) i co 12 h melduje się (/hello):
+     nick i świat postaci, poziom, wersja. Wylogowanie kasuje przepustkę na serwerze. */
+  const discordAuth = (() => {
+    const KEY = 'mojMotyw.discord';
+    const EVERY = 12 * 3600 * 1000;
+    let polling = null, onChange = () => {}, checked = null;
+    const loginFns = [];
+    const get = () => store.get(KEY) || {};
+    const set = (v) => {
+      const was = allowed();
+      store.set(KEY, v);
+      try { onChange(); } catch (e) { /* ignore */ }
+      if (!was && allowed()) loginFns.forEach((f) => { try { f(); } catch (e) { /* ignore */ } });
+    };
+    // wolno używać dodatków: jest przepustka i (gdy serwer sprawdza serwer Discord) gracz na nim jest.
+    // Gdy serwer dodatku chwilowo nie odpowiada – przepustka z wcześniej wystarcza (awaria nikomu nie wyłącza dodatków).
+    function allowed() { const s = store.get(KEY) || {}; return !!s.token && s.member !== false && !s.banned; }
+    // przy każdym wejściu do gry: czy przepustka ważna, czy autor nie zablokował konta (same odczyty na serwerze)
+    function check() {
+      const s = get();
+      if (!s.token || !AURA_SERVER) return Promise.resolve();
+      return gmJson('POST', AURA_SERVER + '/check', { token: s.token }).then((r) => {
+        if (!r) return;
+        if (r.status === 401) { set({}); return; }
+        if (r.status === 200 && r.data) {
+          const cur = get();
+          if (!!cur.banned !== !!r.data.banned || cur.member !== r.data.member) set(Object.assign(cur, { banned: !!r.data.banned, member: r.data.member }));
+        }
+      }).catch(() => { /* serwer nie odpowiada – zostaje jak było */ });
+    }
+    const ver = () => { try { return typeof GM_info !== 'undefined' && GM_info.script ? GM_info.script.version : ''; } catch (e) { return ''; } };
+    function hello(force) {
+      const s = get();
+      if (!s.token || !AURA_SERVER) return;
+      if (!force && s.last && Date.now() - s.last < EVERY) return;
+      let h = null, world = '';
+      try { h = W.Engine.hero.d; world = W.Engine.worldConfig.getWorldName(); } catch (e) { /* ignore */ }
+      gmJson('POST', AURA_SERVER + '/hello', { token: s.token, nick: h && h.nick, world, lvl: h && h.lvl, prof: h && h.prof, ver: ver() })
+        .then((r) => {
+          if (r && r.status === 401) { set({}); return; } // przepustka wygasła – trzeba zalogować się ponownie
+          if (r && r.status === 403 && r.data && r.data.banned) { set(Object.assign(get(), { banned: true })); return; }
+          if (r && r.status === 200 && r.data) set(Object.assign(get(), { user: r.data.user, member: r.data.member, last: Date.now() }));
+        }).catch(() => { /* spróbujemy później */ });
+    }
+    function login() {
+      if (!AURA_SERVER) return;
+      const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+      const w = window.open(AURA_SERVER + '/login?state=' + state, 'mm-discord', 'width=520,height=760');
+      if (!w) { alert('Przeglądarka zablokowała okno logowania – zezwól na wyskakujące okna dla tej strony.'); return; }
+      if (polling) clearInterval(polling);
+      const until = Date.now() + 5 * 60 * 1000;
+      polling = setInterval(() => {
+        if (Date.now() > until) { clearInterval(polling); polling = null; return; }
+        gmJson('GET', AURA_SERVER + '/session?state=' + state).then((r) => {
+          if (r && r.status === 200 && r.data && r.data.banned) {
+            clearInterval(polling); polling = null;
+            set({ banned: true });
+          } else if (r && r.status === 200 && r.data && r.data.token) {
+            clearInterval(polling); polling = null;
+            set({ token: r.data.token, user: r.data.user, member: r.data.member, last: 0 });
+            hello(true);
+          }
+        }).catch(() => { /* ignore */ });
+      }, 2000);
+    }
+    function logout() {
+      const s = get();
+      if (s.token && AURA_SERVER) gmJson('POST', AURA_SERVER + '/logout', { token: s.token }).catch(() => { /* ignore */ });
+      set({});
+    }
+    return {
+      start() {
+        try { checked = check(); } catch (e) { /* ignore */ }
+        setTimeout(() => { try { hello(false); } catch (e) { /* ignore */ } }, 15000);
+        setInterval(() => { try { hello(false); } catch (e) { /* ignore */ } }, 30 * 60 * 1000);
+      },
+      // gotowe do startu dodatków: po sprawdzeniu blokady na serwerze (najwyżej 4 s – potem jak było)
+      ready: () => Promise.race([Promise.resolve(checked).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]),
+      login, logout, get, allowed,
+      onChange: (f) => { onChange = f; },
+      onLogin: (f) => loginFns.push(f),
     };
   })();
 
@@ -7155,6 +7273,241 @@
     return { el, sync };
   }
 
+  /* Wspólne podpięcie pod _g (wysyłanie poleceń do serwera gry). Jedna nakładka dla wszystkich dodatków –
+     każdy dodaje swoją funkcję; zwrócenie false = polecenie NIE idzie do serwera (np. Fight Block). */
+  const gHook = (() => {
+    const fns = [];
+    function install() {
+      const g = W._g;
+      if (typeof g !== 'function' || g.__mmG) return;
+      const wrapped = function (cmd) {
+        for (const f of fns) {
+          try { if (f(cmd) === false) return undefined; } catch (e) { /* błąd dodatku nie blokuje gry */ }
+        }
+        return g.apply(this, arguments);
+      };
+      wrapped.__mmG = true;
+      W._g = wrapped;
+    }
+    return { add(f) { fns.push(f); install(); }, install };
+  })();
+
+  /* ---------- FIGHT BLOCK: blokada ataku na przyjaciół, klanowiczów i sojuszników ----------
+     Atak (klawisz, klik, menu – wszystko) to polecenie gry _g("fight&a=attack&id=<id>"). Gdy celem jest gracz z mapy
+     o relacji z ustawień (2 przyjaciel, 4 klan, 5 sojusznik klanu), polecenie nie idzie do serwera. */
+  const fightBlock = (() => {
+    const cfg = () => addons.fightblock;
+    const REL = { 2: ['friends', 'przyjaciel'], 4: ['clan', 'klanowicz'], 5: ['allies', 'sojusznik klanu'] };
+    let lastMsg = 0;
+    function findOther(id) {
+      const O = W.Engine && W.Engine.others;
+      if (!O) return null;
+      try { if (typeof O.getById === 'function') { const o = O.getById(id); if (o) return o.d || o; } } catch (e) { /* ignore */ }
+      try { for (const o of O.getDrawableList() || []) { const d = o && (o.d || o); if (d && String(d.id) === String(id)) return d; } } catch (e) { /* ignore */ }
+      return null;
+    }
+    function check(cmd) {
+      if (typeof cmd !== 'string' || !/^fight&a=attack(&|$)/.test(cmd) || !addonOn('fightblock')) return true;
+      const m = /[&?]id=(-?\d+)/.exec(cmd);
+      if (!m || +m[1] <= 0) return true; // potwory i NPC (ujemne id) – bez zmian
+      const d = findOther(m[1]);
+      if (!d) return true;
+      const r = REL[+d.relation];
+      if (!r || cfg()[r[0]] === false) return true;
+      if (cfg().notify !== false && Date.now() - lastMsg > 1500) {
+        lastMsg = Date.now();
+        gameMsg(`Fight Block: zablokowano atak na ${d.nick || 'gracza'} (${r[1]}).`);
+      }
+      return false;
+    }
+    return {
+      start() {
+        gHook.add(check);
+        setInterval(() => { try { gHook.install(); } catch (e) { /* ignore */ } }, 3000); // gra mogła podmienić _g
+      },
+      check,
+    };
+  })();
+
+  /* ---------- MONSTER TAGS: graficzne plakietki zamiast zwykłych podpisów nad tytanami, kolosami i herosami ----------
+     Potwór gry ma metodę drawNickOrTip (podpis nad głową albo dymek po najechaniu). Dla bossów (pole wt: 80–89 heros,
+     90–99 kolos, 100+ tytan; opcjonalnie elity II/III) rysujemy w jej miejsce plakietkę: wstęga z rodzajem + nazwa i poziom.
+     Gdy kursor jest nad potworem (overMouse) – zostawiamy grze jej dymek. Plakietki są cache'owane jako małe płótna. */
+  const bossTags = (() => {
+    const cfg = () => addons.bosstags;
+    const KINDS = {
+      titan:    { label: 'TYTAN',     min: 100, max: 1e9, a: '#ffd36b', b: '#c2410c', c: '#5a1300', glow: 'rgba(255,140,40,.75)', text: '#2a0a00' },
+      colossus: { label: 'KOLOS',     min: 90,  max: 99,  a: '#7df3e1', b: '#0f766e', c: '#032b28', glow: 'rgba(60,230,210,.7)',  text: '#012320' },
+      heros:    { label: 'HEROS',     min: 80,  max: 89,  a: '#f0a8ff', b: '#8b1fb8', c: '#2c0640', glow: 'rgba(220,90,255,.75)', text: '#1e0330' },
+      e3:       { label: 'ELITA III', min: 30,  max: 39,  a: '#ffe7a0', b: '#9a7a1c', c: '#2e2405', glow: 'rgba(255,215,90,.55)', text: '#241b02' },
+      e2:       { label: 'ELITA II',  min: 20,  max: 29,  a: '#c9d6ff', b: '#3b4f99', c: '#0d1533', glow: 'rgba(140,170,255,.55)', text: '#0a1028' },
+    };
+    const kindOf = (wt) => { for (const [k, v] of Object.entries(KINDS)) if (wt >= v.min && wt <= v.max) return k; return ''; };
+    const enabledKind = (k) => k && (k === 'e2' || k === 'e3' ? cfg().elites === true : cfg()[k] !== false);
+    const cache = new Map();
+
+    function levelText(n) {
+      const d = n.d || {};
+      let lvl = 0;
+      try { if (typeof n.getElasticLevel === 'function') lvl = +n.getElasticLevel() || 0; } catch (e) { /* ignore */ }
+      if (!lvl) lvl = +n.elasticLevel || 0;
+      try { if (!lvl && typeof n.getLevel === 'function') lvl = +n.getLevel() || 0; } catch (e) { /* ignore */ }
+      if (!lvl) lvl = +d.lvl || 0;
+      return lvl ? `${lvl}${d.prof || ''}` : '';
+    }
+
+    // plakietka na osobnym płótnie: wstęga z rodzajem (gradient, ramka, połysk) + pod nią nazwa i poziom
+    function render(kind, name, lvl) {
+      const key = kind + '|' + name + '|' + lvl + '|' + (cfg().names !== false);
+      if (cache.has(key)) return cache.get(key);
+      if (cache.size > 200) cache.clear();
+      const K = KINDS[kind];
+      const S = 2; // ostrość na ekranach z przybliżeniem
+      const m = document.createElement('canvas').getContext('2d');
+      m.font = '900 12px Georgia, "Times New Roman", serif';
+      const lw = Math.ceil(m.measureText(K.label.split('').join(' ')).width);
+      const sub = cfg().names !== false ? (name + (lvl ? ` (${lvl})` : '')) : (lvl ? lvl : '');
+      m.font = 'bold 10px Arial, sans-serif';
+      const sw = sub ? Math.ceil(m.measureText(sub).width) : 0;
+      const rw = lw + 30, rh = 19;
+      const w = Math.max(rw + 8, sw + 10), h = rh + (sub ? 14 : 0) + 6;
+      const c = document.createElement('canvas');
+      c.width = w * S; c.height = h * S;
+      const g = c.getContext('2d');
+      g.scale(S, S);
+      const x0 = (w - rw) / 2, y0 = 3;
+      // poświata
+      g.save(); g.shadowColor = K.glow; g.shadowBlur = 8;
+      const path = () => {
+        g.beginPath();
+        g.moveTo(x0 + 7, y0); g.lineTo(x0 + rw - 7, y0); g.lineTo(x0 + rw, y0 + rh / 2); g.lineTo(x0 + rw - 7, y0 + rh);
+        g.lineTo(x0 + 7, y0 + rh); g.lineTo(x0, y0 + rh / 2); g.closePath();
+      };
+      path();
+      const gr = g.createLinearGradient(0, y0, 0, y0 + rh);
+      gr.addColorStop(0, K.a); gr.addColorStop(0.55, K.b); gr.addColorStop(1, K.c);
+      g.fillStyle = gr; g.fill(); g.restore();
+      // ramka: ciemna zewnętrzna + jasna wewnętrzna
+      path(); g.lineWidth = 1.6; g.strokeStyle = 'rgba(0,0,0,.85)'; g.stroke();
+      g.save(); g.translate(0.5, 0.5); g.scale(1, 1);
+      g.beginPath();
+      g.moveTo(x0 + 8, y0 + 1.5); g.lineTo(x0 + rw - 8, y0 + 1.5); g.lineTo(x0 + rw - 2, y0 + rh / 2);
+      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 0.8; g.stroke(); g.restore();
+      // połysk na górnej połowie
+      g.save(); path(); g.clip();
+      const sh = g.createLinearGradient(0, y0, 0, y0 + rh / 2);
+      sh.addColorStop(0, 'rgba(255,255,255,.45)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = sh; g.fillRect(x0, y0, rw, rh / 2); g.restore();
+      // diamenciki po bokach
+      for (const dx of [x0 + 7, x0 + rw - 7]) {
+        g.beginPath(); g.moveTo(dx, y0 + rh / 2 - 2.5); g.lineTo(dx + 2.5, y0 + rh / 2); g.lineTo(dx, y0 + rh / 2 + 2.5); g.lineTo(dx - 2.5, y0 + rh / 2); g.closePath();
+        g.fillStyle = 'rgba(255,255,255,.85)'; g.fill();
+      }
+      // napis rodzaju (rozstrzelony)
+      g.font = '900 12px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const label = K.label.split('').join(' ');
+      g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = K.c; g.strokeText(label, w / 2, y0 + rh / 2 + 1);
+      g.fillStyle = '#fff'; g.fillText(label, w / 2, y0 + rh / 2 + 1);
+      // nazwa i poziom pod wstęgą
+      if (sub) {
+        g.font = 'bold 10px Arial, sans-serif';
+        const ty = y0 + rh + 8;
+        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.9)'; g.strokeText(sub, w / 2, ty);
+        g.fillStyle = K.a; g.fillText(sub, w / 2, ty);
+      }
+      const out = { c, w, h };
+      cache.set(key, out);
+      return out;
+    }
+
+    function draw(n, g) {
+      const E = W.Engine, off = (E.map && E.map.offset) || [0, 0];
+      const sh = E.mapShift && typeof E.mapShift.getShift === 'function' ? E.mapShift.getShift() : [0, 0];
+      const d = n.d || {};
+      const kind = kindOf(+d.wt || 0);
+      const t = render(kind, String(d.nick || ''), levelText(n));
+      const x = Math.round((n.rx != null ? n.rx : d.x) * 32 + 16 - off[0] - sh[0]);
+      const y = Math.round((n.ry != null ? n.ry : d.y) * 32 + 32 - (n.fh || 48) - off[1] - sh[1]) - 2;
+      g.drawImage(t.c, Math.round(x - t.w / 2), Math.round(y - t.h), t.w, t.h);
+    }
+
+    function hook(n) {
+      if (!n || n.__mmTag) return;
+      n.__mmTag = true;
+      // plakietkę rysujemy razem z potworem (drawIcon – właściwe płótno i moment klatki, jak neony),
+      // a podpis gry (drawNickOrTip – rysowany w innej chwili, stąd wcześniej mruganie) dla bossów wyłączamy
+      const isTagged = (o) => { const k = addonOn('bosstags') && kindOf(+(o.d && o.d.wt) || 0); return k && enabledKind(k) ? k : ''; };
+      if (typeof n.drawIcon === 'function') {
+        const oi = n.drawIcon;
+        n.drawIcon = function (gctx) {
+          const r = oi.apply(this, arguments);
+          try { if (gctx && typeof gctx.drawImage === 'function' && isTagged(this)) draw(this, gctx); } catch (e) { /* ignore */ }
+          return r;
+        };
+      }
+      if (typeof n.drawNickOrTip === 'function') {
+        const on = n.drawNickOrTip;
+        n.drawNickOrTip = function () {
+          try { if (isTagged(this)) return undefined; } catch (e) { /* w razie błędu – zwykły podpis gry */ }
+          return on.apply(this, arguments);
+        };
+      }
+    }
+    function hookAll() {
+      const N = W.Engine && W.Engine.npcs;
+      if (!N) return;
+      try { for (const n of N.getDrawableList() || []) hook(n); } catch (e) { /* ignore */ }
+    }
+    return {
+      start() { setInterval(() => { try { hookAll(); } catch (e) { /* ignore */ } }, 500); },
+      refresh: () => cache.clear(),
+    };
+  })();
+
+  function buildBossTagsPane() {
+    const cfg = addons.bosstags;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">Plakietki nad potworami</div>
+      ${cbx('mm-bt-titan', 'Tytan')}
+      ${cbx('mm-bt-colossus', 'Kolos')}
+      ${cbx('mm-bt-heros', 'Heros')}
+      ${cbx('mm-bt-elites', 'Elity II i III')}
+      ${cbx('mm-bt-names', 'Nazwa i poziom pod plakietką')}
+      <div class="mm-hint">Zamiast zwykłego napisu gry nad potworem pojawia się graficzna plakietka z rodzajem.
+        Po najechaniu myszką gra dalej pokazuje swój dymek.</div>`;
+    const q = (s) => el.querySelector(s);
+    const keys = { 'mm-bt-titan': 'titan', 'mm-bt-colossus': 'colossus', 'mm-bt-heros': 'heros', 'mm-bt-names': 'names' };
+    const sync = () => {
+      for (const [id, k] of Object.entries(keys)) q('#' + id).checked = cfg[k] !== false;
+      q('#mm-bt-elites').checked = cfg.elites === true;
+    };
+    for (const [id, k] of Object.entries(keys)) q('#' + id).addEventListener('change', (e) => { cfg[k] = e.target.checked; saveAddons(); bossTags.refresh(); });
+    q('#mm-bt-elites').addEventListener('change', (e) => { cfg.elites = e.target.checked; saveAddons(); bossTags.refresh(); });
+    sync();
+    return { el, sync };
+  }
+
+  function buildFightBlockPane() {
+    const cfg = addons.fightblock;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">Blokuj atak na</div>
+      ${cbx('mm-fb-friends', 'Przyjaciół')}
+      ${cbx('mm-fb-clan', 'Klanowiczów')}
+      ${cbx('mm-fb-allies', 'Sojuszników klanu')}
+      <div class="mm-h">Powiadomienia</div>
+      ${cbx('mm-fb-notify', 'Powiadamiaj o zablokowanym ataku')}
+      <div class="mm-hint">Blokuje każdy sposób ataku – klawisz, kliknięcie i menu postaci. Na potwory i pozostałych graczy
+        atakujesz normalnie. Relację (przyjaciel / klan / sojusz) bierze z gry.</div>`;
+    const q = (s) => el.querySelector(s);
+    const keys = { 'mm-fb-friends': 'friends', 'mm-fb-clan': 'clan', 'mm-fb-allies': 'allies', 'mm-fb-notify': 'notify' };
+    const sync = () => { for (const [id, k] of Object.entries(keys)) q('#' + id).checked = cfg[k] !== false; };
+    for (const [id, k] of Object.entries(keys)) q('#' + id).addEventListener('change', (e) => { cfg[k] = e.target.checked; saveAddons(); });
+    sync();
+    return { el, sync };
+  }
+
   /* ---------- ZESTAWY UMIEJĘTNOŚCI: zapis rozdania, kod do przekazania, rozdanie jednym kliknięciem ----------
      Dane i polecenia z kodu gry (Engine.skills): getSkills() -> { id: dane umiejętności }, getActiveSkills() -> szybki pasek,
      nauka: _g("skills&learn=<id>&lvl=<poziom>"), szybki pasek: _g("skills&selectedskills=<id,id,…>").
@@ -7203,22 +7556,20 @@
        (na postać); przy „Zapisz rozdanie” z otwartym edytorem wołamy jego save() – wysyła to samo, co jest, a my to łapiemy. */
     const MB_KEY = 'mojMotyw.mbLast';
     const heroKey = () => { try { return String(W.Engine.hero.d.id || W.Engine.hero.d.nick || ''); } catch (e) { return ''; } };
+    let mbHooked = false;
     function hookG() {
-      const g = W._g;
-      if (typeof g !== 'function' || g.__mmMb) return;
-      const wrapped = function (cmd) {
-        try {
+      if (!mbHooked) {
+        mbHooked = true;
+        gHook.add((cmd) => {
           const m = typeof cmd === 'string' && /^skills&battleaction=set&battleskills=([^&]*)&rpt=([^&]*)/.exec(cmd);
           if (m && heroKey()) {
             const all = store.get(MB_KEY) || {};
             all[heroKey()] = { list: m[1] === '0' ? '' : m[1], rpt: m[2], at: Date.now() };
             store.set(MB_KEY, all);
           }
-        } catch (e) { /* ignore */ }
-        return g.apply(this, arguments);
-      };
-      wrapped.__mmMb = true;
-      W._g = wrapped;
+        });
+      }
+      gHook.install();
     }
     const lastMb = () => (store.get(MB_KEY) || {})[heroKey()] || null;
 
@@ -7717,6 +8068,8 @@
     { id: 'trade', name: 'Handel', icon: '💰', desc: 'Ogłoszenia przedmiotów na Discordzie', build: buildTradePane },
     { id: 'llw', name: 'Better LL Window', icon: '🗂', desc: 'Pływające okna Lootloga jako zakładki na pasku', build: buildLlwPane },
     { id: 'skillsets', name: 'Zestawy umiejętności', icon: '📜', desc: 'Zapis rozdania umiejętności, kod dla innych i rozdanie jednym kliknięciem', build: buildSkillSetsPane },
+    { id: 'bosstags', name: 'Monster Tags', icon: '🏷', desc: 'Graficzne plakietki TYTAN / KOLOS / HEROS zamiast zwykłych podpisów', build: buildBossTagsPane },
+    { id: 'fightblock', name: 'Fight Block', icon: '🛡', desc: 'Blokuje atak na przyjaciół, klanowiczów i sojuszników', build: buildFightBlockPane },
     { id: 'today', name: 'Today Work', icon: '📋', desc: 'Dzisiejsze aktywności do zrobienia przy postaciach na pasku przelogowania', build: buildTodayPane },
   ];
 
@@ -7848,6 +8201,7 @@
         <div class="mm-nav-logo">Dyktator<br><b>manager</b></div>
         <div class="mm-nav-it" data-page="addons"><i>🧩</i>Dodatki</div>
         <div class="mm-nav-it" data-page="themes"><i>🎨</i>Motywy</div>
+        <div class="mm-dc"></div>
         <div class="mm-nav-foot">Skrót: Alt+T</div>
       </div>
       <div class="mm-main">
@@ -7858,6 +8212,13 @@
         </div>
         <div class="mm-scroll">
           <div class="mm-page" data-page="addons">
+            <div class="mm-lock">
+              <b>Zaloguj się przez Discord</b>
+              <span>Dodatki działają tylko po zalogowaniu. To jednorazowe – dodatek pamięta logowanie przez pół roku.
+                Discord pokazuje nam tylko Twoją nazwę i avatar.</span>
+              <div class="mm-dc-btn mm-lock-btn">Zaloguj przez Discord</div>
+              <em class="mm-lock-member"></em>
+            </div>
             <div class="mm-tiles">${ADDON_LIST.map((a) => `
               <div class="mm-tile" data-id="${a.id}">
                 <div class="mm-tile-ic">${a.icon}</div>
@@ -7868,6 +8229,7 @@
                 </div>
               </div>`).join('')}
             </div>
+
           </div>
           <div class="mm-page" data-page="detail">
             <div class="mm-back">← Wróć</div>
@@ -7932,6 +8294,31 @@
       });
       syncNotice();
     };
+    // logowanie przez Discord – pod menu z boku
+    const dcBox = root.querySelector('.mm-dc');
+    const syncDc = () => {
+      const s = discordAuth.get();
+      const esc2 = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      dcBox.innerHTML = s.token && s.user
+        ? `<div class="mm-dc-user"><img src="${esc2(s.user.avatar)}" alt=""><span>${esc2(s.user.name)}</span></div><div class="mm-dc-btn mm-dc-out">Wyloguj</div>`
+        : '<div class="mm-dc-btn mm-dc-in">Zaloguj przez Discord</div>';
+      const i = dcBox.querySelector('.mm-dc-in'), o = dcBox.querySelector('.mm-dc-out');
+      if (i) i.addEventListener('click', () => { discordAuth.login(); i.textContent = 'Czekam na Discord…'; });
+      if (o) o.addEventListener('click', () => discordAuth.logout());
+      // bez zalogowania: kafelki zablokowane, na górze prośba o logowanie
+      root.classList.toggle('mm-locked', !discordAuth.allowed());
+      root.querySelector('.mm-lock-member').textContent = s.banned
+        ? 'Autor dodatku zablokował temu kontu Discord dostęp do Dyktator managera.'
+        : s.token && s.member === false
+          ? 'Twoje konto Discord nie ma dostępu – dołącz do serwera Discord dodatku (albo poproś o rolę) i zaloguj się ponownie.' : '';
+    };
+    root.querySelector('.mm-lock-btn').addEventListener('click', (e) => {
+      if (discordAuth.get().token) discordAuth.logout(); // np. brak dostępu – logujemy od nowa
+      discordAuth.login(); e.currentTarget.textContent = 'Czekam na Discord…';
+    });
+    discordAuth.onChange(syncDc);
+    syncDc();
+
     $$('.mm-tile').forEach((t) => {
       const id = t.dataset.id;
       t.querySelector('.mm-sw input').addEventListener('change', (e) => {
@@ -8048,19 +8435,30 @@
     return true;
   }
 
+  // dodatki – każdy w osobnym try, żeby błąd jednego nie zatrzymał pozostałych; każdy startuje najwyżej raz
+  // (wyłączone przełącznikiem w oknie – pomijamy; Notyfikator sprawdza przełącznik i logowanie sam na końcu pliku)
+  const addonsStarted = new Set();
+  function startAddons() {
+    if (!discordAuth.allowed()) return; // bez zalogowania przez Discord dodatki nie działają
+    [['colossus', colossus], ['loot', lootPanel], ['aura', auras], ['party', partyAddon], ['relog', relogDock],
+      ['rewards', rewardsAddon], ['aot', aot], ['first', firstAddon], ['trade', tradeAddon], ['llw', llwAddon], ['today', todayWork],
+      ['skillsets', skillSets], ['fightblock', fightBlock], ['bosstags', bossTags]].forEach(([id, a]) => {
+      if (!addonOn(id) || addonsStarted.has(id)) return;
+      addonsStarted.add(id);
+      try { a.start(); } catch (e) { console.warn('[Dyktator manager] dodatek nie wystartował', e); }
+    });
+  }
+
   function initGameIntegration() {
     const started = Date.now();
     const timer = setInterval(() => {
       if (engineReady()) {
         clearInterval(timer);
         try { addWidget(); } catch (e) { console.warn('[Dyktator manager] nie udało się dodać przycisku', e); }
-        // dodatki – każdy w osobnym try, żeby błąd jednego nie zatrzymał pozostałych
-        // (wyłączone przełącznikiem w oknie – pomijamy; Notyfikator sprawdza to sam na końcu pliku)
-        [['colossus', colossus], ['loot', lootPanel], ['aura', auras], ['party', partyAddon], ['relog', relogDock],
-          ['rewards', rewardsAddon], ['aot', aot], ['first', firstAddon], ['trade', tradeAddon], ['llw', llwAddon], ['today', todayWork], ['skillsets', skillSets]].forEach(([id, a]) => {
-          if (!addonOn(id)) return;
-          try { a.start(); } catch (e) { console.warn('[Dyktator manager] dodatek nie wystartował', e); }
-        });
+        try { discordAuth.start(); } catch (e) { /* ignore */ }
+        // dodatki startują tylko po zalogowaniu przez Discord (po zalogowaniu w trakcie gry – od razu)
+        discordAuth.ready().then(startAddons);
+        discordAuth.onLogin(startAddons);
         // gra przebudowuje paski (np. zmiana rozdzielczości) – co 3 s sprawdzamy, czy przycisk jest
         setInterval(() => {
           if (!document.querySelector('.widget-' + WIDGET_NAME) && engineReady()) {
@@ -43584,6 +43982,8 @@
   document.head.appendChild(css);
   const STATS_URL = 'https://lnfx-stats.majcin94.workers.dev/ping';
   function statsPing() {
+    // Dyktator manager: wysyłanie numeru konta na serwer statystyk Notyfikatora wyłączone (nic nie wysyłamy)
+    if (STATS_URL) return true;
     if (/TWOJA-SUBDOMENA/.test(STATS_URL)) return true;
     let acc = null;
     try { acc = window.Engine && window.Engine.hero && window.Engine.hero.d && window.Engine.hero.d.account; } catch (e) {  }
@@ -43617,8 +44017,11 @@
       let v = typeof GM_getValue === 'function' ? GM_getValue('mojMotyw.addons') : null;
       if (v === undefined || v === null) v = localStorage.getItem('mojMotyw.addons');
       if (typeof v === 'string') v = JSON.parse(v);
-      // domyślnie wyłączony – startuje tylko po włączeniu kafelka (enabled.notif === true)
-      return !(v && v.enabled && v.enabled.notif === true);
+      // domyślnie wyłączony – startuje tylko po włączeniu kafelka (enabled.notif === true) i po zalogowaniu przez Discord
+      if (!(v && v.enabled && v.enabled.notif === true)) return true;
+      let dc = typeof GM_getValue === 'function' ? GM_getValue('mojMotyw.discord') : null;
+      if (typeof dc === 'string') { try { dc = JSON.parse(dc); } catch (e) { dc = null; } }
+      return !(dc && dc.token && dc.member !== false && !dc.banned);
     } catch (e) { return true; }
   })();
   if (lnfxOff) { /* wyłączony – nie startujemy */ }
