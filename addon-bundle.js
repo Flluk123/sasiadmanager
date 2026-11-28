@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      6.14.0
+// @version      6.17.0
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -57,11 +57,28 @@
     { id: 'dusk',    name: 'Zmierzch', desc: 'Fiolet i zachód słońca, portret w wirze, świetliki' },
     { id: 'pixel',   name: 'Pikselowy', desc: 'Styl gier blokowych: wypukłe ramki, grube paski z ikonami, hotbar' },
     { id: 'hex',     name: 'Pinkviolet', desc: 'Magentowy neon na siatce, sześciokątne przyciski i portret' },
+    { id: 'templar', name: 'Templar', desc: 'Zimna stal z kolcami, herb z lodowym klejnotem, krwiste paski' },
+    { id: 'fantasy', name: 'Fantasy', desc: 'Mosiądz i oliwkowa skóra, szklany klejnot, okrągły portret' },
+    { id: 'orient',  name: 'Orient', desc: 'Zdobione srebro i złoto, filigranowe narożniki, jadeit' },
+    { id: 'arena',   name: 'Arena', desc: 'Granat ze złotem i turkusem, okrągły portret z poziomem' },
   ];
+  // kolory kart w oknie (Motywy → Układ HUD): [akcent 1, akcent 2, akcent 3, tło]
+  const HUD_LOOK = {
+    classic: ['#e0a33a', '#c0392b', '#3a7bd5', '#1a1612'],
+    card:    ['#e0a33a', '#d6343a', '#4fb6e8', '#141416'],
+    cyber:   ['#00f0ff', '#ff2bd6', '#f8ef02', '#06080e'],
+    dusk:    ['#c084fc', '#fb923c', '#f0abfc', '#1a0b2e'],
+    pixel:   ['#5bbf3a', '#d6343a', '#c6c6c6', '#2b2b2b'],
+    hex:     ['#ff2bd6', '#8b2cf5', '#ff8ae9', '#12061f'],
+    templar: ['#9fe3f0', '#c8302f', '#b8cad3', '#1b252c'],
+    fantasy: ['#b6e04a', '#d63a2a', '#c9a861', '#1c1f12'],
+    orient:  ['#d9c58a', '#7fd6a4', '#c43a3a', '#1a1c14'],
+    arena:   ['#c8aa6e', '#0ac8b9', '#3fbf5f', '#0a1428'],
+  };
   // układy, w których karta z paskami stoi nad ekwipunkiem, a kula życia znika
-  const PANEL_LAYOUTS = ['card', 'cyber', 'dusk', 'pixel', 'hex'];
+  const PANEL_LAYOUTS = ['card', 'cyber', 'dusk', 'pixel', 'hex', 'templar', 'fantasy', 'orient', 'arena'];
   // układy ze slotami 1–8 złączonymi w jeden pasek na środku
-  const MERGED_SLOT_LAYOUTS = ['cyber', 'dusk', 'pixel', 'hex'];
+  const MERGED_SLOT_LAYOUTS = ['cyber', 'dusk', 'pixel', 'hex', 'templar', 'fantasy', 'orient', 'arena'];
 
   const PRESETS = [
     { name: 'Złoto',    accent: '#e0a33a', bg: '#141416' },
@@ -209,6 +226,276 @@
     + '<polygon points="30,44 46,53 46,71 30,80 14,71 14,53" stroke="#b56cff" stroke-opacity=".35"/>'
     + '<polygon points="94,4 110,13 110,31 94,40 78,31 78,13" stroke="#b56cff" stroke-opacity=".3"/></g>', '0 0 112 82');
 
+  // Grafiki układu „Templar” (SVG): stalowe ramy z kolcami, herb z lodowym klejnotem, kwadratowe przyciski
+  const TP_STEEL = '<linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef6f9"/>'
+    + '<stop offset=".35" stop-color="#94abb7"/><stop offset=".7" stop-color="#3c4d57"/><stop offset="1" stop-color="#8ea4b0"/></linearGradient>';
+  const TP_GEM = '<radialGradient id="j" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#e9fcff"/>'
+    + '<stop offset=".45" stop-color="#6fcfe6"/><stop offset="1" stop-color="#14546a"/></radialGradient>';
+  const tpWing = 'M60,7 L46,9.5 L39,4 L33,10 L21,7.5 L3,13 L21,16 L33,14.5 L39,20 L46,15 L60,17.5 Z';
+  const TP_CREST = svgUrl(
+    `<defs>${TP_STEEL}${TP_GEM}</defs>`
+    + `<g fill="url(#s)" stroke="#0a0f12" stroke-width="1" stroke-linejoin="round">`
+    + `<path d="${tpWing}"/><path d="${tpWing}" transform="translate(120,0) scale(-1,1)"/>`
+    + '<path d="M56.5,5 L60,0.5 L63.5,5 Z"/><path d="M60,3 L68,12 L60,21 L52,12 Z"/></g>'
+    + '<path d="M60,7 L64.5,12 L60,17 L55.5,12 Z" fill="url(#j)" stroke="#06141a" stroke-width=".8"/>'
+    + '<path d="M58.6,9.5 L60,8.2 L61,9.3" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width=".7"/>', '0 0 120 22');
+  const tpBtn = (inTop, inBot, glow, blur) => svgUrl(
+    `<defs>${TP_STEEL}<linearGradient id="i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${inTop}"/><stop offset="1" stop-color="${inBot}"/></linearGradient>`
+    + `<filter id="g" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="${blur}" result="b"/>`
+    + `<feFlood flood-color="${glow}"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`
+    + '<rect x="3" y="3" width="38" height="38" rx="4" fill="url(#s)" stroke="#070b0e" stroke-width="1.4" filter="url(#g)"/>'
+    + `<rect x="8" y="8" width="28" height="28" rx="2" fill="url(#i)" stroke="#05080a" stroke-width="1.2"/>`
+    + `<rect x="9.5" y="9.5" width="25" height="25" rx="1.5" fill="none" stroke="${glow}" stroke-opacity=".35" stroke-width=".8"/>`
+    + '<g fill="#dfeaf0" stroke="#0a0f12" stroke-width=".6"><circle cx="5.8" cy="5.8" r="1.3"/><circle cx="38.2" cy="5.8" r="1.3"/>'
+    + '<circle cx="5.8" cy="38.2" r="1.3"/><circle cx="38.2" cy="38.2" r="1.3"/></g>', '0 0 44 44');
+  const TP_BTN = tpBtn('#2b3840', '#0f161b', '#000000', 0.8);
+  const TP_BTN_HOVER = tpBtn('#33454f', '#142029', '#9fe3f0', 1.8);
+  const TP_BTN_OPEN = tpBtn('#4a1418', '#1c070a', '#ff5a5a', 2.2);
+  const TP_PORTRAIT = svgUrl(
+    `<defs>${TP_STEEL}</defs>`
+    + '<rect x="4" y="6" width="48" height="56" rx="3" fill="none" stroke="url(#s)" stroke-width="3.2"/>'
+    + '<rect x="6.2" y="8.2" width="43.6" height="51.6" rx="1.5" fill="none" stroke="#05080a" stroke-width="1"/>'
+    + '<g fill="url(#s)" stroke="#0a0f12" stroke-width=".8" stroke-linejoin="round">'
+    + '<path d="M2,4 L11,6.5 L6.5,11 Z"/><path d="M54,4 L45,6.5 L49.5,11 Z"/>'
+    + '<path d="M2,64 L11,61.5 L6.5,57 Z"/><path d="M54,64 L45,61.5 L49.5,57 Z"/>'
+    + '<path d="M22,6.5 L28,0.8 L34,6.5 Z"/></g>', '0 0 56 66');
+
+  /* ---------- Wspólne grafiki dla układów Fantasy / Orient / Arena ---------- */
+  const mGrad = (id, stops) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">`
+    + stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('') + '</linearGradient>';
+  // kwadratowy przycisk paska: metalowa rama (stops), wnętrze (inTop -> inBot), poświata (glow), zaokrąglenie, nity
+  const mBtn = (stops, inTop, inBot, glow, blur, rx, rivet) => svgUrl(
+    `<defs>${mGrad('s', stops)}<linearGradient id="i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${inTop}"/><stop offset="1" stop-color="${inBot}"/></linearGradient>`
+    + `<filter id="g" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="${blur}" result="b"/>`
+    + `<feFlood flood-color="${glow}"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`
+    + `<rect x="3" y="3" width="38" height="38" rx="${rx}" fill="url(#s)" stroke="#060604" stroke-width="1.4" filter="url(#g)"/>`
+    + `<rect x="7.5" y="7.5" width="29" height="29" rx="${Math.max(0, rx - 2)}" fill="url(#i)" stroke="#050505" stroke-width="1.2"/>`
+    + `<rect x="9" y="9" width="26" height="26" rx="${Math.max(0, rx - 3)}" fill="none" stroke="${glow}" stroke-opacity=".35" stroke-width=".8"/>`
+    + (rivet ? '<g fill="url(#s)" stroke="#060604" stroke-width=".6"><circle cx="5.8" cy="5.8" r="1.4"/><circle cx="38.2" cy="5.8" r="1.4"/>'
+      + '<circle cx="5.8" cy="38.2" r="1.4"/><circle cx="38.2" cy="38.2" r="1.4"/></g>' : ''), '0 0 44 44');
+
+  // Fantasy: mosiądz, oliwkowa skóra, szklane kule
+  const FT_METAL = [[0, '#f3e2a6'], [0.35, '#c9a861'], [0.7, '#5e4b22'], [1, '#a88a4a']];
+  const FT_CREST = svgUrl(
+    `<defs>${mGrad('m', FT_METAL)}<radialGradient id="o" cx=".38" cy=".32" r=".7"><stop offset="0" stop-color="#f4ffc8"/>`
+    + '<stop offset=".35" stop-color="#9fd22e"/><stop offset="1" stop-color="#2c4a08"/></radialGradient></defs>'
+    + '<path d="M4,24 C26,24 40,14 60,5 C80,14 94,24 116,24 L108,24 C90,21 78,15 60,10 C42,15 30,21 12,24 Z" fill="url(#m)" stroke="#120e05" stroke-width="1"/>'
+    + '<g fill="url(#m)" stroke="#120e05" stroke-width=".8"><circle cx="7" cy="21.5" r="3"/><circle cx="113" cy="21.5" r="3"/><circle cx="60" cy="13" r="9"/></g>'
+    + '<circle cx="60" cy="13" r="6.2" fill="url(#o)" stroke="#120e05" stroke-width=".8"/>'
+    + '<ellipse cx="58" cy="10.5" rx="2.6" ry="1.5" fill="#fff" fill-opacity=".75"/>', '0 0 120 26');
+  const FT_RING = svgUrl(
+    `<defs>${mGrad('m', FT_METAL)}</defs>`
+    + '<circle cx="28" cy="28" r="25" fill="none" stroke="url(#m)" stroke-width="4.5"/>'
+    + '<circle cx="28" cy="28" r="22.4" fill="none" stroke="#120e05" stroke-width="1"/><circle cx="28" cy="28" r="27.3" fill="none" stroke="#120e05" stroke-width="1"/>'
+    + '<g fill="url(#m)" stroke="#120e05" stroke-width=".8"><circle cx="6" cy="45" r="3"/><circle cx="50" cy="45" r="3"/></g>'
+    + '<ellipse cx="20" cy="15" rx="9" ry="4" fill="#fff" fill-opacity=".14" transform="rotate(-30 20 15)"/>', '0 0 56 56');
+  const FT_BTN = mBtn(FT_METAL, '#4a5a22', '#1f260c', '#000000', 0.8, 6, true);
+  const FT_BTN_HOVER = mBtn(FT_METAL, '#5a6e28', '#28310f', '#b6e04a', 1.8, 6, true);
+  const FT_BTN_OPEN = mBtn(FT_METAL, '#86a531', '#3d4d14', '#d6f27a', 2.4, 6, true);
+
+  // Orient: zdobione srebro przechodzące w złoto, filigranowe narożniki, jadeitowe oczka
+  const OR_METAL = [[0, '#f6f3e6'], [0.3, '#c4bea6'], [0.62, '#5f5b49'], [0.85, '#8f8358'], [1, '#d8c68a']];
+  const OR_RING = svgUrl(
+    `<defs>${mGrad('m', OR_METAL)}</defs>`
+    + '<circle cx="30" cy="30" r="27.6" fill="none" stroke="#d8c68a" stroke-width="1" stroke-dasharray="1.5 2.5"/>'
+    + '<circle cx="30" cy="30" r="24.5" fill="none" stroke="url(#m)" stroke-width="4"/>'
+    + '<circle cx="30" cy="30" r="22.2" fill="none" stroke="#0a0a05" stroke-width="1"/>'
+    + '<g fill="url(#m)" stroke="#0a0a05" stroke-width=".8"><circle cx="30" cy="4" r="3.2"/><circle cx="56" cy="30" r="3.2"/><circle cx="4" cy="30" r="3.2"/></g>'
+    + '<g fill="#7fd6a4" stroke="#0a0a05" stroke-width=".5"><circle cx="30" cy="4" r="1.4"/><circle cx="56" cy="30" r="1.4"/><circle cx="4" cy="30" r="1.4"/></g>', '0 0 60 60');
+  const orCorner = (t) => svgUrl(
+    `<defs>${mGrad('m', OR_METAL)}</defs><g transform="${t}">`
+    + '<g fill="none" stroke="url(#m)" stroke-width="2.2" stroke-linecap="round"><path d="M2.5,21 L2.5,9 Q2.5,2.5 9,2.5 L21,2.5"/><path d="M7,15 Q7,7 15,7"/></g>'
+    + '<path d="M11,11 q5,-1 6,-6 q-5,1 -6,6z" fill="url(#m)" stroke="#0a0a05" stroke-width=".6"/>'
+    + '<circle cx="5" cy="5" r="3.3" fill="url(#m)" stroke="#0a0a05" stroke-width=".7"/><circle cx="5" cy="5" r="1.4" fill="#7fd6a4"/></g>', '0 0 24 24');
+  const OR_TL = orCorner(''), OR_TR = orCorner('translate(24,0) scale(-1,1)');
+  const OR_BL = orCorner('translate(0,24) scale(1,-1)'), OR_BR = orCorner('translate(24,24) scale(-1,-1)');
+  const OR_BTN = mBtn(OR_METAL, '#2b2e1f', '#0d0e07', '#000000', 0.8, 3, true);
+  const OR_BTN_HOVER = mBtn(OR_METAL, '#383c28', '#14150b', '#d9c58a', 1.8, 3, true);
+  const OR_BTN_OPEN = mBtn(OR_METAL, '#2f4a35', '#0f1a12', '#7fd6a4', 2.4, 3, true);
+
+  // Arena: granat, cienkie złoto, turkusowe akcenty
+  const AR_METAL = [[0, '#f0e6d2'], [0.4, '#c8aa6e'], [0.75, '#785a28'], [1, '#c8aa6e']];
+  const AR_RING = svgUrl(
+    `<defs>${mGrad('m', AR_METAL)}</defs>`
+    + '<circle cx="28" cy="28" r="25.5" fill="none" stroke="url(#m)" stroke-width="2.6"/>'
+    + '<circle cx="28" cy="28" r="27.3" fill="none" stroke="#050505" stroke-width="1"/>'
+    + '<circle cx="28" cy="28" r="23" fill="none" stroke="#0ac8b9" stroke-opacity=".7" stroke-width="1"/>'
+    + '<path d="M22.5,54.5 L28,49 L33.5,54.5 Z" fill="url(#m)" stroke="#050505" stroke-width=".7"/>', '0 0 56 56');
+  const AR_CREST = svgUrl(
+    `<defs>${mGrad('m', AR_METAL)}</defs>`
+    + '<path d="M0,12 L22,12 L30,3 L38,12 L60,12 L60,14 L37,14 L30,6.5 L23,14 L0,14 Z" fill="url(#m)" stroke="#050505" stroke-width=".6"/>'
+    + '<path d="M30,4.5 L33.5,9 L30,13.5 L26.5,9 Z" fill="#0ac8b9" stroke="#050505" stroke-width=".6"/>', '0 0 60 15');
+  const AR_BTN = mBtn(AR_METAL, '#13263d', '#050b16', '#000000', 0.8, 1, false);
+  const AR_BTN_HOVER = mBtn(AR_METAL, '#183454', '#07121f', '#0ac8b9', 1.8, 1, false);
+  const AR_BTN_OPEN = mBtn(AR_METAL, '#0d3b45', '#04161a', '#0ac8b9', 2.6, 1, false);
+
+  /* Generator skórki HUD (karta, górny panel, przyciski, sloty) – wspólny dla Fantasy / Orient / Arena.
+     o = kolory, grafiki i drobne różnice układu; o.extra = dodatkowy CSS tylko dla tego układu. */
+  function skinHudCss(id, o) {
+    const H = `html.mm-hud-${id}`, O = `html.mm-on.mm-hud-${id}`;
+    const TOP = `${O} .interface-layer .positioner.top .hud-container`, BS = `${O} .bottom-panel-of-bottom-positioner`;
+    const shine = 'linear-gradient(180deg, rgba(255,255,255,.35), transparent 45%)';
+    return `
+  ${H} { --mm-hud-h: ${o.hudH}px; }
+  ${H} .mm-hud {
+    top: ${o.cardTop}px; height: ${o.cardH}px; border: 0; border-radius: ${o.radius}; padding: ${o.pad}; gap: 10px;
+    background: ${o.metal}; box-shadow: 0 0 0 1px #050505, 0 6px 16px rgba(0,0,0,.75);
+    color: ${o.text}; font-family: ${o.font};
+  }
+  ${H} .mm-hud::before {
+    content: ""; position: absolute; inset: ${o.rimW}px; z-index: -1; border-radius: ${o.innerRadius}; pointer-events: none;
+    background: ${o.bg}; box-shadow: inset 0 0 0 1px rgba(0,0,0,.85), inset 0 0 16px rgba(0,0,0,.8);
+  }
+  ${o.after ? `${H} .mm-hud::after { content: ""; position: absolute; pointer-events: none; ${o.after} }` : ''}
+  ${H} .mm-hud.mm-hud-low { animation: mm-${id}-alarm 1.2s ease-in-out infinite; }
+  @keyframes mm-${id}-alarm { 50% { filter: drop-shadow(0 0 8px ${o.alarm}); } }
+  ${H} .mm-hud-left { flex: 0 0 ${o.leftW}px; position: relative; justify-content: center; }
+  ${H} .mm-hud-portrait {
+    width: ${o.pw}px; height: ${o.ph}px; border-radius: ${o.pRadius}; background: ${o.pBg}; box-shadow: inset 0 0 12px rgba(0,0,0,.9);
+  }
+  ${H} .mm-hud-left::before {
+    content: ""; position: absolute; left: 50%; top: 50%; width: ${o.fw}px; height: ${o.fh}px; margin: ${-o.fh / 2}px 0 0 ${-o.fw / 2}px;
+    background: url("${o.frame}") center / 100% 100% no-repeat; pointer-events: none; z-index: 1;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.8));
+  }
+  ${H} .mm-hud-lvl { position: absolute; z-index: 2; border: 0; white-space: nowrap; ${o.lvl} }
+  ${H} .mm-hud-nick {
+    color: ${o.nick}; font-weight: bold; font-size: 12px; letter-spacing: ${o.nickLs}; text-transform: ${o.nickTt};
+    text-shadow: 0 1px 0 #000, 0 0 8px ${o.glow}; padding-right: 22px;
+  }
+  ${H} .mm-hud > .lagmeter { filter: ${o.lagFilter}; }
+  ${H} .mm-hud-row { gap: 3px; }
+  ${H} .mm-hud-label { font-size: 9px; line-height: 10px; letter-spacing: 1px; text-transform: uppercase; color: ${o.dim}; }
+  ${H} .mm-hud-label b { color: ${o.text}; font-weight: bold; text-shadow: 0 1px 0 #000; }
+  ${H} .mm-hud-bar {
+    height: 6px; margin: 0 2px 1px; border-radius: ${o.barR}; background: #080808;
+    box-shadow: 0 0 0 1px ${o.rim}, 0 0 0 2px #050505, inset 0 1px 2px rgba(0,0,0,.9);
+  }
+  ${H} .mm-hud-bar > i { border-radius: ${o.barR}; }
+  ${H} .mm-hud-hp  > i { background: ${shine}, ${o.hp}; box-shadow: 0 0 6px ${o.hpGlow}; }
+  ${H} .mm-hud-exp > i { background: ${shine}, ${o.exp}; box-shadow: 0 0 6px ${o.expGlow}; }
+  ${H} .mm-hud-ttl > i { background: ${shine}, ${o.ttl}; box-shadow: 0 0 6px ${o.ttlGlow}; }
+  ${H} .mm-hud.mm-hud-low .mm-hud-hp > i { animation: mm-hud-pulse .8s ease-in-out infinite; }
+
+  ${TOP} { background: none !important; box-shadow: none; filter: none !important; z-index: 0; color: ${o.text}; font-family: ${o.font}; }
+  ${TOP}::before, ${TOP}::after { content: ""; position: absolute; z-index: -1; pointer-events: none; }
+  ${TOP}::before { inset: 0; clip-path: ${o.topClip}; background: ${o.metal}; filter: drop-shadow(0 3px 6px rgba(0,0,0,.7)); }
+  ${TOP}::after {
+    left: ${o.rimW}px; right: ${o.rimW}px; top: 0; bottom: ${o.rimW}px; clip-path: ${o.topClipIn};
+    background:
+      linear-gradient(90deg, transparent 8%, ${o.line} 50%, transparent 92%) 0 20px / 100% 1px no-repeat,
+      linear-gradient(90deg, transparent 8%, ${o.line} 50%, transparent 92%) 0 38px / 100% 1px no-repeat,
+      ${o.bg};
+  }
+  ${TOP} .heroname {
+    color: ${o.nick} !important; font-weight: bold; text-transform: ${o.nickTt}; letter-spacing: 1px;
+    text-shadow: 0 1px 0 #000, 0 0 8px ${o.glow};
+  }
+  ${TOP} .location-id { color: ${o.accent} !important; }
+  ${TOP} .herolvl, ${TOP} .world-name { color: ${o.dim}; }
+  ${TOP} .herogold, ${TOP} .herocredits { color: ${o.gold}; font-weight: bold; }
+  ${TOP} .hero_class { filter: ${o.iconFilter}; }
+
+  ${O} .widget-button {
+    background: none !important; border-color: transparent !important; border-radius: 0 !important; box-shadow: none !important; filter: none;
+  }
+  ${O} .widget-button::before {
+    inset: -2px !important; z-index: -1; border-radius: 0; box-shadow: none !important;
+    background: url("${o.btn}") center / 100% 100% no-repeat !important;
+  }
+  ${O} .widget-button::after { box-shadow: none !important; }
+  ${O} .widget-button:hover::before { background-image: url("${o.btnHover}") !important; }
+  ${O} .widget-button.window-is-open::before { background: url("${o.btnOpen}") center / 100% 100% no-repeat !important; }
+  ${O} .widget-button .icon { filter: ${o.iconFilter}; transition: filter .15s, transform .15s; }
+  ${O} .widget-button:hover .icon { filter: ${o.iconHover}; transform: scale(1.08); }
+  ${O} .widget-button.window-is-open .icon { filter: ${o.iconOpen}; }
+
+  ${BS} .slots .usable-slot,
+  ${BS} .skill-usable-slots .skill-usable-slot {
+    margin-right: 5px; border-radius: ${o.slotR}; background: ${o.slotBg};
+    box-shadow: 0 0 0 1px #050505, 0 0 0 2px ${o.rim}, 0 0 0 3px #050505, 0 3px 6px rgba(0,0,0,.7), inset 0 0 8px rgba(0,0,0,.9);
+    transition: box-shadow .15s;
+  }
+  ${BS} .slots .usable-slot:hover {
+    box-shadow: 0 0 0 1px #050505, 0 0 0 2px ${o.rimHi}, 0 0 0 3px #050505, 0 0 10px ${o.accent}, inset 0 0 8px rgba(0,0,0,.6);
+  }
+  ${BS} .slots .usable-slot:before { color: ${o.text}; font-family: ${o.font}; font-weight: bold; text-shadow: 0 1px 0 #000, 0 0 3px #000; }
+  ${BS} .slots::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 3px; pointer-events: none;
+    box-shadow: 0 0 0 1px #050505, 0 2px 4px rgba(0,0,0,.7);
+  }
+  ${BS} .slots.left::after  { background: linear-gradient(90deg, transparent, ${o.rim} 40%, ${o.rimHi}); }
+  ${BS} .slots.right::after { background: linear-gradient(90deg, ${o.rimHi}, ${o.rim} 60%, transparent); }
+  ${o.extra || ''}`;
+  }
+
+  const FANTASY_SKIN = {
+    hudH: 114, cardTop: 15, cardH: 94, radius: '8px', innerRadius: '6px', rimW: 3, pad: '10px 12px 8px 9px',
+    metal: 'linear-gradient(180deg, #f3e2a6, #c9a861 35%, #5e4b22 70%, #a88a4a)',
+    bg: 'radial-gradient(90% 70% at 15% 0%, rgba(168,207,58,.10), transparent 60%), repeating-linear-gradient(115deg, rgba(255,255,255,.02) 0 2px, transparent 2px 5px), linear-gradient(170deg, #2f3420, #15180d)',
+    text: '#efe6c8', dim: '#a9a07a', nick: '#f3e2a6', glow: 'rgba(230,195,92,.35)', accent: '#b6e04a', gold: '#f3d27a',
+    font: '"Palatino Linotype", "Book Antiqua", Georgia, serif', nickTt: 'uppercase', nickLs: '1.5px',
+    after: `left: 50%; top: -14px; width: 120px; height: 26px; margin-left: -60px; background: url("${FT_CREST}") center / 100% 100% no-repeat; filter: drop-shadow(0 2px 2px rgba(0,0,0,.7));`,
+    alarm: '#e0392b', leftW: 56, pw: 46, ph: 46, pRadius: '50%', pBg: 'radial-gradient(circle at 40% 30%, #4a4f36, #15180d 75%)',
+    frame: FT_RING, fw: 56, fh: 56,
+    lvl: 'left: 50%; bottom: -6px; transform: translateX(-50%); padding: 0 8px; border-radius: 8px; font: bold 10px/14px Georgia, serif; background: linear-gradient(180deg, #f3e2a6, #a88a4a 55%, #5e4b22); color: #1c1f12; box-shadow: 0 0 0 1px #050505;',
+    rim: '#a88a4a', rimHi: '#f3e2a6', barR: '3px',
+    hp: 'linear-gradient(180deg, #f0584a, #a3231a 60%, #5a0f0a)', hpGlow: 'rgba(224,57,43,.5)',
+    exp: 'linear-gradient(180deg, #d6f27a, #7fa82a 60%, #3d5612)', expGlow: 'rgba(168,207,58,.45)',
+    ttl: 'linear-gradient(180deg, #8fd8ff, #2f7fc0 60%, #143d63)', ttlGlow: 'rgba(79,182,232,.45)',
+    topClip: 'polygon(0 0, 100% 0, calc(100% - 14px) 100%, 14px 100%)', topClipIn: 'polygon(0 0, 100% 0, calc(100% - 13px) 100%, 13px 100%)',
+    line: 'rgba(201,168,97,.3)', lagFilter: 'grayscale(1) sepia(1) brightness(1.2)',
+    btn: FT_BTN, btnHover: FT_BTN_HOVER, btnOpen: FT_BTN_OPEN,
+    iconFilter: 'grayscale(1) sepia(1) saturate(1.6) brightness(1.25) drop-shadow(0 1px 1px #000)',
+    iconHover: 'grayscale(1) sepia(1) hue-rotate(40deg) saturate(3) brightness(1.5) drop-shadow(0 0 4px #b6e04a)',
+    iconOpen: 'grayscale(1) sepia(1) hue-rotate(40deg) saturate(4) brightness(1.7) drop-shadow(0 0 5px #b6e04a)',
+    slotR: '4px', slotBg: 'radial-gradient(circle at 50% 35%, #2f3420, #11130a 80%)',
+  };
+  const ORIENT_SKIN = {
+    hudH: 110, cardTop: 12, cardH: 94, radius: '4px', innerRadius: '2px', rimW: 3, pad: '9px 12px 8px 9px',
+    metal: 'linear-gradient(180deg, #f6f3e6, #c4bea6 30%, #5f5b49 62%, #8f8358 85%, #d8c68a)',
+    bg: 'radial-gradient(70% 90% at 50% 0%, rgba(217,197,138,.10), transparent 70%), repeating-linear-gradient(45deg, rgba(255,255,255,.018) 0 1px, transparent 1px 4px), repeating-linear-gradient(-45deg, rgba(0,0,0,.12) 0 1px, transparent 1px 4px), linear-gradient(170deg, #2b2e1f, #121309)',
+    text: '#ece6cf', dim: '#a8a383', nick: '#f1df9d', glow: 'rgba(217,197,138,.35)', accent: '#d9c58a', gold: '#f1d27a',
+    font: 'Georgia, "Palatino Linotype", serif', nickTt: 'none', nickLs: '1px',
+    after: `inset: -6px; background: url("${OR_TL}") left top / 24px 24px no-repeat, url("${OR_TR}") right top / 24px 24px no-repeat, url("${OR_BL}") left bottom / 24px 24px no-repeat, url("${OR_BR}") right bottom / 24px 24px no-repeat; filter: drop-shadow(0 1px 1px rgba(0,0,0,.8));`,
+    alarm: '#c43a3a', leftW: 58, pw: 46, ph: 46, pRadius: '50%', pBg: 'radial-gradient(circle at 45% 35%, #3d3f2c, #101108 75%)',
+    frame: OR_RING, fw: 60, fh: 60,
+    lvl: 'left: 50%; bottom: -7px; transform: translateX(-50%); padding: 0 8px; border-radius: 2px; font: bold 10px/14px Georgia, serif; background: linear-gradient(180deg, #2b2e1f, #121309); color: #f1df9d; box-shadow: 0 0 0 1px #d8c68a, 0 0 0 2px #050505;',
+    rim: '#bfb9a3', rimHi: '#f1df9d', barR: '2px',
+    hp: 'linear-gradient(180deg, #ff6b6b, #b52a2a 60%, #5c0f0f)', hpGlow: 'rgba(220,60,60,.5)',
+    exp: 'linear-gradient(180deg, #8ff0a8, #2f9e55 60%, #124d25)', expGlow: 'rgba(80,200,120,.45)',
+    ttl: 'linear-gradient(180deg, #9ec9ff, #3b6fd0 60%, #18306b)', ttlGlow: 'rgba(90,140,230,.45)',
+    topClip: 'polygon(0 0, 100% 0, calc(100% - 10px) 100%, 10px 100%)', topClipIn: 'polygon(0 0, 100% 0, calc(100% - 9px) 100%, 9px 100%)',
+    line: 'rgba(217,197,138,.28)', lagFilter: 'grayscale(1) sepia(.6) brightness(1.2)',
+    btn: OR_BTN, btnHover: OR_BTN_HOVER, btnOpen: OR_BTN_OPEN,
+    iconFilter: 'grayscale(1) sepia(.6) brightness(1.3) drop-shadow(0 1px 1px #000)',
+    iconHover: 'grayscale(1) sepia(1) saturate(2.2) brightness(1.6) drop-shadow(0 0 4px #d9c58a)',
+    iconOpen: 'grayscale(1) sepia(1) hue-rotate(80deg) saturate(2.5) brightness(1.5) drop-shadow(0 0 5px #7fd6a4)',
+    slotR: '3px', slotBg: 'radial-gradient(circle at 50% 35%, #2b2e1f, #0d0e07 80%)',
+  };
+  const ARENA_SKIN = {
+    hudH: 106, cardTop: 10, cardH: 92, radius: '3px', innerRadius: '2px', rimW: 2, pad: '8px 12px 8px 8px',
+    metal: 'linear-gradient(180deg, #f0e6d2, #c8aa6e 40%, #785a28 75%, #c8aa6e)',
+    bg: 'radial-gradient(90% 80% at 100% 0%, rgba(10,200,185,.12), transparent 60%), linear-gradient(90deg, rgba(10,200,185,.05) 1px, transparent 1px) 0 0 / 14px 100%, linear-gradient(170deg, #0f1f33, #050b16)',
+    text: '#f0e6d2', dim: '#a09b8c', nick: '#f0e6d2', glow: 'rgba(10,200,185,.35)', accent: '#0ac8b9', gold: '#f0d48a',
+    font: '"Segoe UI", "Trebuchet MS", Arial, sans-serif', nickTt: 'uppercase', nickLs: '1.5px',
+    after: `left: 50%; top: -8px; width: 64px; height: 16px; margin-left: -32px; background: url("${AR_CREST}") center / 100% 100% no-repeat;`,
+    alarm: '#d13639', leftW: 54, pw: 48, ph: 48, pRadius: '50%', pBg: 'radial-gradient(circle at 45% 35%, #1e3a5a, #050b16 75%)',
+    frame: AR_RING, fw: 56, fh: 56,
+    lvl: 'left: -2px; bottom: 0; min-width: 18px; height: 18px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; font: bold 10px/18px "Segoe UI", Arial, sans-serif; text-align: center; background: radial-gradient(circle at 50% 30%, #1e3a5a, #050b16); color: #f0e6d2; box-shadow: 0 0 0 1px #c8aa6e, 0 0 0 2px #050505;',
+    rim: '#c8aa6e', rimHi: '#f0e6d2', barR: '0',
+    hp: 'linear-gradient(180deg, #5fe07a, #1f9a3c 60%, #0c4a1c)', hpGlow: 'rgba(60,200,100,.45)',
+    exp: 'linear-gradient(180deg, #d8a6ff, #8a3ad6 60%, #3e1270)', expGlow: 'rgba(160,90,230,.45)',
+    ttl: 'linear-gradient(180deg, #7fd0ff, #1f6fd0 60%, #0b2f66)', ttlGlow: 'rgba(60,140,230,.45)',
+    topClip: 'polygon(0 0, 100% 0, calc(100% - 10px) 100%, 10px 100%)', topClipIn: 'polygon(0 0, 100% 0, calc(100% - 9px) 100%, 9px 100%)',
+    line: 'rgba(200,170,110,.25)', lagFilter: 'grayscale(.4) brightness(1.15)',
+    btn: AR_BTN, btnHover: AR_BTN_HOVER, btnOpen: AR_BTN_OPEN,
+    iconFilter: 'grayscale(.3) brightness(1.15) drop-shadow(0 1px 1px #000)',
+    iconHover: 'brightness(1.4) drop-shadow(0 0 4px #0ac8b9)',
+    iconOpen: 'brightness(1.5) drop-shadow(0 0 5px #0ac8b9) drop-shadow(0 0 2px #fff)',
+    slotR: '0', slotBg: 'linear-gradient(180deg, #0f1f33, #050b16)',
+  };
+
   const THEME_CSS = `
   :root {
     --mm-accent: #e0a33a;
@@ -352,6 +639,36 @@
   html.mm-on .border-window .c-window__bottom-bar .interface-element-bottom-bar-background-stretch {
     box-shadow: none !important;
   }
+  /* Ta sama szara belka w pozostałych oknach (Konfiguracja – „Stary interfejs”, łupy, zadania, rzemiosło…):
+     pasek gry (.bottom-row-panel itp.) wychodzi ~10 px poza okno z każdej strony. Zdejmujemy tło w każdym oknie,
+     a linię oddzielającą rysujemy węższą o te 10 px z boku – nic nie wystaje, przyciski zostają na miejscu. */
+  html.mm-on .border-window .interface-element-bottom-bar-background,
+  html.mm-on .border-window .interface-element-bottom-bar-background-stretch,
+  html.mm-on .border-window .bottom-row-panel,
+  html.mm-on .border-window .bottom-bar-wrapper .bottom-bar {
+    background: linear-gradient(90deg, transparent, var(--mm-border-soft) 12%, var(--mm-border-soft) 88%, transparent)
+      center top / calc(100% - 20px) 1px no-repeat !important;
+    border-image-source: none !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  html.mm-on .border-window .bottom-row-panel .interface-element-bottom-bar-background,
+  html.mm-on .border-window .bottom-row-panel .interface-element-bottom-bar-background-stretch,
+  html.mm-on .border-window .bottom-bar-wrapper .bottom-bar [class*="bottom-bar-background"] {
+    background: transparent !important; /* linia jest już na samym pasku – bez podwójnej */
+  }
+  /* nagłówki grup w listach z lewej (Konfiguracja: Akcje / Wygląd / Dźwięki, Rzemiosło):
+     grafika gry ma 18 px, a napis stoi niżej i „wisiał” pod paskiem – robimy pełny nagłówek */
+  html.mm-on .divide-list-group .card-graphic {
+    height: 26px !important;
+    border-image-source: none !important;
+    border-color: transparent !important;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--mm-accent) 18%, var(--mm-bg-3)), var(--mm-bg-2)) !important;
+    box-shadow: inset 2px 0 0 var(--mm-accent), inset 0 -1px 0 var(--mm-border-soft) !important;
+  }
+  html.mm-on .divide-list-group .label,
+  html.mm-on .divide-list-group .amount { color: var(--mm-text) !important; font-weight: bold; }
+  html.mm-on .divide-list-group .amount { color: var(--mm-accent) !important; }
 
   /* ========== Kropka statusu mapy w górnym panelu (zielona/żółta/pomarańczowa/czerwona) ==========
      Grafika gry ma złotą obwódkę pod złoty panel – na ciemnym tle wyglądała dziwnie.
@@ -1561,6 +1878,179 @@
   html.mm-on.mm-hud-hex .bottom-panel-of-bottom-positioner .slots.right::after { background: linear-gradient(90deg, var(--hx-a), var(--hx-b), transparent); }
 
   /* =====================================================================
+     Układ HUD: TEMPLAR – zimna stal z kolcami, herb z lodowym klejnotem, krwistoczerwone paski
+     ===================================================================== */
+  html.mm-hud-templar {
+    --mm-hud-h: 112px;
+    --tp-ice: #9fe3f0; --tp-red: #c8302f; --tp-steel: #8ea4b0; --tp-steel-l: #e3eef3; --tp-steel-d: #34444d;
+    --tp-bg: #10171c; --tp-bg2: #1f2a31;
+    --tp-font: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+    --tp-metal: linear-gradient(180deg, #eef6f9, #94abb7 35%, #3c4d57 70%, #8ea4b0);
+    --tp-rim: 0 0 0 1px #05080a, 0 0 0 2px #8ea4b0, 0 0 0 3px #05080a;
+  }
+
+  /* ---------- karta: stalowa rama (tło karty), w środku łupek, na górze herb z klejnotem ---------- */
+  html.mm-hud-templar .mm-hud {
+    top: 14px; height: 94px; border: 0; border-radius: 6px; padding: 10px 12px 8px 9px; gap: 10px;
+    background: var(--tp-metal);
+    box-shadow: 0 0 0 1px #05080a, 0 6px 16px rgba(0,0,0,.75);
+    color: #e6f1f5; font-family: var(--tp-font);
+  }
+  html.mm-hud-templar .mm-hud::before {
+    content: ""; position: absolute; inset: 3px; z-index: -1; border-radius: 4px; pointer-events: none;
+    background:
+      radial-gradient(90% 70% at 15% 0%, rgba(159,227,240,.10), transparent 60%),
+      radial-gradient(80% 90% at 100% 100%, rgba(200,48,47,.10), transparent 60%),
+      repeating-linear-gradient(115deg, rgba(255,255,255,.018) 0 2px, transparent 2px 5px),
+      linear-gradient(170deg, var(--tp-bg2), var(--tp-bg));
+    box-shadow: inset 0 0 0 1px #05080a, inset 0 0 16px rgba(0,0,0,.85);
+  }
+  html.mm-hud-templar .mm-hud::after {
+    content: ""; position: absolute; left: 50%; top: -11px; width: 128px; height: 23px; margin-left: -64px;
+    background: url("${TP_CREST}") center / 100% 100% no-repeat; pointer-events: none;
+    filter: drop-shadow(0 2px 2px rgba(0,0,0,.7));
+  }
+  html.mm-hud-templar .mm-hud.mm-hud-low { animation: mm-tp-alarm 1.2s ease-in-out infinite; }
+  @keyframes mm-tp-alarm { 50% { box-shadow: 0 0 0 1px #05080a, 0 0 16px var(--tp-red), 0 6px 16px rgba(0,0,0,.75); } }
+  /* portret w stalowej ramie z kolcami, poziom na stalowej plakietce */
+  html.mm-hud-templar .mm-hud-left { flex: 0 0 52px; position: relative; justify-content: center; }
+  html.mm-hud-templar .mm-hud-portrait {
+    width: 44px; height: 52px; border-radius: 2px;
+    background: radial-gradient(circle at 50% 35%, #2c3b44, var(--tp-bg) 75%);
+    box-shadow: inset 0 0 12px rgba(0,0,0,.9);
+  }
+  html.mm-hud-templar .mm-hud-left::before {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 56px; height: 66px; margin: -35px 0 0 -28px;
+    background: url("${TP_PORTRAIT}") center / 100% 100% no-repeat; pointer-events: none; z-index: 1;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.8));
+  }
+  html.mm-hud-templar .mm-hud-lvl {
+    position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); z-index: 2;
+    border: 0; border-radius: 0; padding: 0 9px; font: bold 10px/14px var(--tp-font); letter-spacing: .5px;
+    background: var(--tp-metal); color: #0d1418; text-shadow: 0 1px 0 rgba(255,255,255,.45);
+    clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%, 0 50%);
+  }
+  html.mm-hud-templar .mm-hud-nick {
+    color: var(--tp-steel-l); font-weight: bold; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;
+    text-shadow: 0 1px 0 #000, 0 0 8px rgba(159,227,240,.35); padding-right: 22px;
+  }
+  html.mm-hud-templar .mm-hud > .lagmeter { filter: grayscale(1) brightness(1.3); }
+  html.mm-hud-templar .mm-hud-row { gap: 3px; }
+  html.mm-hud-templar .mm-hud-label { line-height: 10px; }
+  html.mm-hud-templar .mm-hud-label {
+    font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: #8fa3ad;
+  }
+  html.mm-hud-templar .mm-hud-label b { color: #eef6f9; font-weight: bold; text-shadow: 0 1px 0 #000; }
+  html.mm-hud-templar .mm-hud-bar {
+    height: 6px; margin: 0 2px 1px; border-radius: 1px; background: #0b0808;
+    box-shadow: 0 0 0 1px #8ea4b0, 0 0 0 2px #05080a, inset 0 1px 2px rgba(0,0,0,.9);
+  }
+  html.mm-hud-templar .mm-hud-bar > i {
+    border-radius: 0;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.35), transparent 45%),
+      repeating-linear-gradient(100deg, rgba(0,0,0,.12) 0 3px, transparent 3px 7px),
+      linear-gradient(180deg, #e04a46, #8e1a1a 60%, #4e0b0b);
+  }
+  html.mm-hud-templar .mm-hud-hp  > i { box-shadow: 0 0 6px rgba(200,48,47,.55); }
+  html.mm-hud-templar .mm-hud-exp > i {
+    background: linear-gradient(180deg, rgba(255,255,255,.4), transparent 45%), linear-gradient(180deg, #bff4ff, #3f8fa8 60%, #1b4756);
+    box-shadow: 0 0 6px rgba(159,227,240,.5);
+  }
+  html.mm-hud-templar .mm-hud-ttl > i {
+    background: linear-gradient(180deg, rgba(255,255,255,.35), transparent 45%), linear-gradient(180deg, #ecd497, #9a7433 60%, #503a16);
+    box-shadow: 0 0 5px rgba(227,201,138,.4);
+  }
+  html.mm-hud-templar .mm-hud.mm-hud-low .mm-hud-hp > i { animation: mm-hud-pulse .8s ease-in-out infinite; }
+
+  /* ---------- górny panel: stalowa listwa o ostrych końcach (jak paski na grafice), w środku łupek ---------- */
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container {
+    background: none !important; box-shadow: none; filter: none !important; z-index: 0;
+    color: #e6f1f5; font-family: var(--tp-font);
+  }
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container::before,
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container::after {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+  }
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container::before {
+    inset: 0; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 16px 100%);
+    background: var(--tp-metal); filter: drop-shadow(0 3px 6px rgba(0,0,0,.7));
+  }
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container::after {
+    left: 3px; right: 3px; top: 0; bottom: 3px;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 15px) 100%, 15px 100%);
+    background:
+      linear-gradient(90deg, transparent 8%, rgba(159,190,205,.28) 50%, transparent 92%) 0 20px / 100% 1px no-repeat,
+      linear-gradient(90deg, transparent 8%, rgba(159,190,205,.28) 50%, transparent 92%) 0 38px / 100% 1px no-repeat,
+      repeating-linear-gradient(115deg, rgba(255,255,255,.018) 0 2px, transparent 2px 5px),
+      linear-gradient(180deg, var(--tp-bg2), var(--tp-bg));
+  }
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container .heroname {
+    color: var(--tp-steel-l) !important; font-weight: bold; text-transform: uppercase; letter-spacing: 1.2px;
+    text-shadow: 0 1px 0 #000, 0 0 8px rgba(159,227,240,.35);
+  }
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container .location-id { color: var(--tp-ice) !important; }
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container .herolvl,
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container .world-name { color: #a9bcc6; }
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container .herogold,
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container .herocredits { color: #ecd497; font-weight: bold; }
+  html.mm-on.mm-hud-templar .interface-layer .positioner.top .hud-container .hero_class {
+    filter: grayscale(1) brightness(1.4) drop-shadow(0 0 2px var(--tp-ice));
+  }
+
+  /* ---------- przyciski paska: kwadratowe stalowe ramki z nitami (jak małe pola na grafice) ---------- */
+  html.mm-on.mm-hud-templar .widget-button {
+    background: none !important; border-color: transparent !important; border-radius: 0 !important;
+    box-shadow: none !important; filter: none;
+  }
+  html.mm-on.mm-hud-templar .widget-button::before {
+    inset: -2px !important; z-index: -1; border-radius: 0; box-shadow: none !important;
+    background: url("${TP_BTN}") center / 100% 100% no-repeat !important;
+  }
+  html.mm-on.mm-hud-templar .widget-button::after { box-shadow: none !important; }
+  html.mm-on.mm-hud-templar .widget-button:hover::before { background-image: url("${TP_BTN_HOVER}") !important; }
+  html.mm-on.mm-hud-templar .widget-button.window-is-open::before {
+    background: url("${TP_BTN_OPEN}") center / 100% 100% no-repeat !important;
+  }
+  html.mm-on.mm-hud-templar .widget-button .icon {
+    filter: grayscale(1) brightness(1.45) contrast(1.1) drop-shadow(0 1px 1px #000);
+    transition: filter .15s, transform .15s;
+  }
+  html.mm-on.mm-hud-templar .widget-button:hover .icon {
+    filter: grayscale(1) sepia(1) hue-rotate(155deg) saturate(2) brightness(1.6) drop-shadow(0 0 4px var(--tp-ice)); transform: scale(1.08);
+  }
+  html.mm-on.mm-hud-templar .widget-button.window-is-open .icon {
+    filter: grayscale(1) sepia(1) hue-rotate(-30deg) saturate(3) brightness(1.4) drop-shadow(0 0 4px var(--tp-red));
+  }
+
+  /* ---------- sloty 1–8: stalowa obwódka z czarnym rantem, w środku łupek; pod paskiem stalowa listwa ---------- */
+  html.mm-on.mm-hud-templar .bottom-panel-of-bottom-positioner .slots .usable-slot,
+  html.mm-on.mm-hud-templar .bottom-panel-of-bottom-positioner .skill-usable-slots .skill-usable-slot {
+    margin-right: 5px; border-radius: 2px; background: radial-gradient(circle at 50% 35%, #26323a, #0d1317 80%);
+    box-shadow: var(--tp-rim), 0 3px 6px rgba(0,0,0,.7), inset 0 0 8px rgba(0,0,0,.9);
+    transition: box-shadow .15s;
+  }
+  html.mm-on.mm-hud-templar .bottom-panel-of-bottom-positioner .slots .usable-slot:hover {
+    box-shadow: 0 0 0 1px #05080a, 0 0 0 2px var(--tp-steel-l), 0 0 0 3px #05080a, 0 0 10px var(--tp-ice), inset 0 0 8px rgba(159,227,240,.25);
+  }
+  html.mm-on.mm-hud-templar .bottom-panel-of-bottom-positioner .slots .usable-slot:before {
+    color: var(--tp-steel-l); font-family: var(--tp-font); font-weight: bold; text-shadow: 0 1px 0 #000, 0 0 3px #000;
+  }
+  html.mm-on.mm-hud-templar .bottom-panel-of-bottom-positioner .slots::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 3px; pointer-events: none;
+    box-shadow: 0 0 0 1px #05080a, 0 2px 4px rgba(0,0,0,.7);
+  }
+  html.mm-on.mm-hud-templar .bottom-panel-of-bottom-positioner .slots.left::after  { background: linear-gradient(90deg, transparent, #94abb7 40%, #eef6f9); }
+  html.mm-on.mm-hud-templar .bottom-panel-of-bottom-positioner .slots.right::after { background: linear-gradient(90deg, #eef6f9, #94abb7 60%, transparent); }
+
+  /* =====================================================================
+     Układy HUD z generatora skinHudCss: FANTASY (mosiądz i oliwka), ORIENT (zdobione srebro i złoto), ARENA (granat i złoto)
+     ===================================================================== */
+  ${skinHudCss('fantasy', FANTASY_SKIN)}
+  ${skinHudCss('orient', ORIENT_SKIN)}
+  ${skinHudCss('arena', ARENA_SKIN)}
+
+  /* =====================================================================
      RelogWindow – okno przelogowania gry przypięte do górnego paska
      ===================================================================== */
   .relogger-window.mm-rl-docked {
@@ -1808,8 +2298,104 @@
   }
 
   /* ========== Okno ustawień motywu ========== */
-  .mm-settings { width: 300px; padding: 6px 8px 8px; color: var(--mm-text, #ddd); font-size: 12px; }
-  .mm-settings .mm-pane { max-height: 430px; overflow-y: auto; overflow-x: hidden; padding-right: 2px; }
+  .mm-settings {
+    display: flex; width: 640px; height: 520px; box-sizing: border-box; color: var(--mm-text, #ddd); font-size: 12px;
+    background: color-mix(in srgb, var(--mm-bg) 92%, #000); border-radius: calc(var(--mm-radius) * .8); overflow: hidden;
+  }
+  /* menu z boku */
+  .mm-settings .mm-nav {
+    flex: 0 0 124px; display: flex; flex-direction: column; gap: 4px; padding: 10px 8px; box-sizing: border-box;
+    background: linear-gradient(180deg, var(--mm-bg-2), color-mix(in srgb, var(--mm-bg) 80%, #000));
+    box-shadow: inset -1px 0 0 var(--mm-border-soft);
+  }
+  .mm-settings .mm-nav-logo { padding: 2px 6px 12px; font-size: 11px; line-height: 1.25; color: var(--mm-text-dim, #999);
+    text-transform: uppercase; letter-spacing: .08em; }
+  .mm-settings .mm-nav-logo b { font-size: 14px; color: var(--mm-accent); letter-spacing: .04em; }
+  .mm-settings .mm-nav-it {
+    display: flex; align-items: center; gap: 8px; padding: 8px 9px; cursor: pointer; font-weight: bold; font-size: 12px;
+    color: var(--mm-text-dim, #aaa); border-radius: calc(var(--mm-radius) * .8); transition: background .12s, color .12s;
+  }
+  .mm-settings .mm-nav-it i { font-style: normal; font-size: 14px; width: 18px; text-align: center; }
+  .mm-settings .mm-nav-it:hover { color: var(--mm-text); background: rgba(255,255,255,.04); }
+  .mm-settings .mm-nav-it.active {
+    color: var(--mm-text); background: color-mix(in srgb, var(--mm-accent) 22%, transparent);
+    box-shadow: inset 3px 0 0 var(--mm-accent);
+  }
+  .mm-settings .mm-nav-foot { margin-top: auto; padding: 4px 6px; font-size: 10px; color: var(--mm-text-dim, #888); }
+  /* prawa część: pasek u góry + przewijana treść */
+  .mm-settings .mm-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+  .mm-settings .mm-top {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; min-height: 30px;
+    box-shadow: inset 0 -1px 0 var(--mm-border-soft);
+  }
+  .mm-settings .mm-top-title { font-size: 15px; font-weight: bold; color: var(--mm-text); white-space: nowrap; }
+  .mm-settings .mm-notice {
+    flex: 1 1 auto; min-width: 0; padding: 4px 8px; border-radius: 5px; font-size: 11px; line-height: 1.3; font-weight: bold;
+    color: #ffb4b4; background: rgba(214,52,58,.16); box-shadow: inset 0 0 0 1px rgba(255,90,90,.55);
+  }
+  .mm-settings .mm-refresh {
+    margin-left: auto; flex: 0 0 auto; padding: 5px 10px; cursor: pointer; font-weight: bold; font-size: 11px; border-radius: 5px;
+    color: var(--mm-text); background: linear-gradient(180deg, var(--mm-bg-3), var(--mm-bg)); box-shadow: inset 0 0 0 1px var(--mm-border);
+  }
+  .mm-settings .mm-refresh:hover { color: var(--mm-accent); box-shadow: inset 0 0 0 1px var(--mm-accent), 0 0 6px var(--mm-glow); }
+  .mm-settings .mm-scroll { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; padding: 10px;
+    scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--mm-accent) 60%, transparent) transparent; }
+  .mm-settings .mm-pane { max-width: 440px; margin: 0 auto; }
+  /* kafelki dodatków */
+  .mm-settings .mm-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mm-settings .mm-tile {
+    display: flex; flex-direction: column; gap: 6px; padding: 10px; min-height: 92px; box-sizing: border-box;
+    border-radius: calc(var(--mm-radius) * 1.2 + 2px); background: linear-gradient(160deg, var(--mm-bg-3), var(--mm-bg) 85%);
+    box-shadow: inset 0 0 0 1px var(--mm-border-soft); transition: box-shadow .15s;
+  }
+  .mm-settings .mm-tile:hover { box-shadow: inset 0 0 0 1px var(--mm-border); }
+  .mm-settings .mm-tile.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, #3fcf83 45%, var(--mm-border-soft)); }
+  .mm-settings .mm-tile { position: relative; padding-left: 50px; }
+  .mm-settings .mm-tile-ic {
+    position: absolute; left: 10px; top: 10px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-size: 17px;
+    border-radius: 9px; background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px var(--mm-border-soft);
+  }
+  .mm-settings .mm-tile:not(.on) .mm-tile-ic { filter: grayscale(1); opacity: .55; }
+  .mm-settings .mm-tile-tx b { display: block; font-size: 13px; color: var(--mm-text); margin-bottom: 2px; }
+  .mm-settings .mm-tile-tx span { display: block; font-size: 10.5px; line-height: 1.3; color: var(--mm-text-dim, #999); }
+  .mm-settings .mm-tile-ft { margin-top: auto; display: flex; align-items: center; justify-content: space-between; }
+  /* przełącznik ON/OFF */
+  .mm-settings .mm-sw { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+  .mm-settings .mm-sw input { display: none; }
+  .mm-settings .mm-sw i {
+    position: relative; width: 32px; height: 17px; border-radius: 9px; background: #3a3a40;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); transition: background .15s;
+  }
+  .mm-settings .mm-sw i::after {
+    content: ''; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%;
+    background: #cfcfd4; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.5);
+  }
+  .mm-settings .mm-sw input:checked + i { background: #2fb36a; box-shadow: 0 0 8px rgba(63,207,131,.45); }
+  .mm-settings .mm-sw input:checked + i::after { transform: translateX(15px); background: #fff; }
+  .mm-settings .mm-sw em { font-style: normal; font-size: 10px; font-weight: bold; color: var(--mm-text-dim, #888); }
+  .mm-settings .mm-sw input:checked ~ em { color: #6fdc8c; }
+  .mm-settings .mm-gear {
+    display: none; width: 24px; height: 24px; align-items: center; justify-content: center; cursor: pointer; font-size: 15px;
+    border-radius: 6px; color: var(--mm-text-dim, #aaa); background: rgba(0,0,0,.3); box-shadow: inset 0 0 0 1px var(--mm-border-soft);
+    transition: color .12s, transform .3s;
+  }
+  .mm-settings .mm-tile.on .mm-gear { display: flex; }
+  .mm-settings .mm-gear:hover { color: var(--mm-accent); transform: rotate(60deg); box-shadow: inset 0 0 0 1px var(--mm-accent); }
+  .mm-settings .mm-back {
+    display: inline-block; margin-bottom: 8px; padding: 4px 10px; cursor: pointer; font-weight: bold; font-size: 11px; border-radius: 5px;
+    color: var(--mm-text-dim, #aaa); background: rgba(0,0,0,.3); box-shadow: inset 0 0 0 1px var(--mm-border-soft);
+  }
+  .mm-settings .mm-back:hover { color: var(--mm-text); box-shadow: inset 0 0 0 1px var(--mm-accent); }
+  /* Motywy: przełącznik sekcji */
+  .mm-settings .mm-pills { display: flex; gap: 4px; margin-bottom: 10px; padding: 3px; border-radius: 8px; background: rgba(0,0,0,.3); }
+  .mm-settings .mm-pills span {
+    flex: 1 1 0; padding: 6px 4px; text-align: center; cursor: pointer; font-weight: bold; font-size: 11px; border-radius: 6px;
+    color: var(--mm-text-dim, #aaa);
+  }
+  .mm-settings .mm-pills span:hover { color: var(--mm-text); }
+  .mm-settings .mm-pills span.active { color: var(--mm-text); background: color-mix(in srgb, var(--mm-accent) 30%, var(--mm-bg-2));
+    box-shadow: inset 0 0 0 1px var(--mm-accent); }
+  .mm-settings .mm-sec { max-width: 460px; margin: 0 auto; }
   .mm-settings .mm-h {
     margin: 8px 0 6px; padding: 4px 6px; font-weight: bold; text-align: center;
     background: linear-gradient(180deg, var(--mm-bg-3), var(--mm-bg-2));
@@ -1836,19 +2422,66 @@
   .mm-settings input[type="range"] { width: 120px; accent-color: var(--mm-accent); cursor: pointer; }
   .mm-settings .c-checkbox { padding: 3px 4px; }
   .mm-settings .mm-buttons { display: flex; justify-content: center; margin-top: 10px; }
-  .mm-settings .mm-layouts { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* karty układów HUD: podgląd w kolorach układu, nazwa, opis, kropki kolorów, ✓ przy wybranym */
+  .mm-settings .mm-layouts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .mm-settings .mm-layout {
-    flex: 1 1 calc(50% - 3px); box-sizing: border-box; padding: 6px; cursor: pointer; text-align: center; border-radius: calc(var(--mm-radius) * .8);
-    background: linear-gradient(180deg, var(--mm-bg-3), var(--mm-bg));
-    box-shadow: inset 0 0 0 1px var(--mm-border-soft);
+    position: relative; cursor: pointer; overflow: hidden; border-radius: 12px; background: var(--cbg);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); transition: box-shadow .15s, transform .15s;
   }
-  .mm-settings .mm-layout:hover { box-shadow: inset 0 0 0 1px var(--mm-border); }
-  .mm-settings .mm-layout.active {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--mm-accent) 35%, var(--mm-bg)), var(--mm-bg-2));
-    box-shadow: inset 0 0 0 1px var(--mm-accent), 0 0 8px var(--mm-glow);
+  .mm-settings .mm-layout:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c1) 60%, transparent); }
+  .mm-settings .mm-layout.active { box-shadow: inset 0 0 0 2px var(--c1), 0 0 12px color-mix(in srgb, var(--c1) 45%, transparent); }
+  .mm-settings .mm-hc-prev {
+    position: relative; height: 62px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    background:
+      radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--c1) 38%, transparent), transparent 60%),
+      radial-gradient(100% 120% at 100% 100%, color-mix(in srgb, var(--c2) 32%, transparent), transparent 60%),
+      color-mix(in srgb, var(--cbg) 85%, #000);
+    box-shadow: inset 0 -1px 0 rgba(255,255,255,.06);
   }
-  .mm-settings .mm-layout b { display: block; margin-bottom: 3px; color: var(--mm-text); }
-  .mm-settings .mm-layout span { font-size: 10px; color: var(--mm-text-dim, #999); }
+  .mm-settings .mm-hc-face { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--c3) 70%, #fff), var(--c1) 70%);
+    box-shadow: 0 0 0 2px rgba(0,0,0,.5), 0 0 10px color-mix(in srgb, var(--c1) 60%, transparent); }
+  .mm-settings .mm-hc-bars { flex: 0 0 62px; display: flex; flex-direction: column; gap: 4px; }
+  .mm-settings .mm-hc-bars i { display: block; height: 6px; border-radius: 3px; background: var(--c2); box-shadow: 0 0 6px color-mix(in srgb, var(--c2) 60%, transparent); }
+  .mm-settings .mm-hc-bars i + i { width: 70%; height: 4px; background: var(--c1); }
+  .mm-settings .mm-hc-slots { display: flex; gap: 3px; margin-left: auto; }
+  .mm-settings .mm-hc-slots i { width: 12px; height: 12px; border-radius: 3px; background: rgba(0,0,0,.45);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c1) 55%, transparent); }
+  .mm-settings .mm-hc-body { padding: 8px 10px 10px; }
+  .mm-settings .mm-hc-body b { display: block; font-size: 13px; color: #fff; margin-bottom: 2px; }
+  .mm-settings .mm-hc-body span { display: block; min-height: 26px; font-size: 10.5px; line-height: 1.25; color: rgba(255,255,255,.6); }
+  .mm-settings .mm-hc-dots { display: flex; gap: 4px; margin-top: 6px; }
+  .mm-settings .mm-hc-dots i { width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+  .mm-settings .mm-hc-check {
+    position: absolute; right: 8px; top: 8px; width: 20px; height: 20px; display: none; align-items: center; justify-content: center;
+    border-radius: 50%; font-size: 12px; font-weight: bold; color: #000; background: var(--c1); box-shadow: 0 0 8px var(--c1);
+  }
+  .mm-settings .mm-layout.active .mm-hc-check { display: flex; }
+  /* drobne różnice podglądu pod styl układu */
+  .mm-settings .mm-hc-classic .mm-hc-face { width: 34px; height: 34px; background: radial-gradient(circle at 40% 35%, #ff8a7a, #8b1a1a 70%); }
+  .mm-settings .mm-hc-pixel, .mm-settings .mm-hc-pixel .mm-hc-face, .mm-settings .mm-hc-pixel i { border-radius: 0 !important; }
+  .mm-settings .mm-hc-pixel .mm-hc-body b, .mm-settings .mm-hc-cyber .mm-hc-body b { font-family: Consolas, "Courier New", monospace; }
+  .mm-settings .mm-hc-hex .mm-hc-face { border-radius: 0; clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%); }
+  .mm-settings .mm-hc-hex .mm-hc-prev { background-image:
+      linear-gradient(rgba(255,43,214,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(255,43,214,.10) 1px, transparent 1px),
+      radial-gradient(120% 140% at 0% 0%, rgba(255,43,214,.35), transparent 60%);
+    background-size: 10px 10px, 10px 10px, auto; }
+  .mm-settings .mm-hc-cyber .mm-hc-prev::after { content: ''; position: absolute; inset: 0;
+    background: repeating-linear-gradient(0deg, rgba(0,240,255,.07) 0 1px, transparent 1px 3px); }
+  .mm-settings .mm-hc-dusk .mm-hc-body b { font-family: Georgia, "Palatino Linotype", serif; }
+  .mm-settings .mm-hc-templar .mm-hc-face { border-radius: 3px; background: radial-gradient(circle at 50% 35%, #2c3b44, #10171c 75%);
+    box-shadow: 0 0 0 1px #05080a, 0 0 0 3px #94abb7, 0 0 0 4px #05080a; }
+  .mm-settings .mm-hc-templar .mm-hc-bars i { border-radius: 0; box-shadow: 0 0 0 1px #05080a, 0 0 0 2px #8ea4b0; }
+  .mm-settings .mm-hc-templar .mm-hc-slots i { border-radius: 1px; box-shadow: 0 0 0 1px #8ea4b0; }
+  .mm-settings .mm-hc-fantasy .mm-hc-face { box-shadow: 0 0 0 1px #120e05, 0 0 0 3px #c9a861, 0 0 0 4px #120e05; background: radial-gradient(circle at 40% 30%, #4a4f36, #15180d 75%); }
+  .mm-settings .mm-hc-fantasy .mm-hc-body b, .mm-settings .mm-hc-orient .mm-hc-body b { font-family: "Palatino Linotype", Georgia, serif; }
+  .mm-settings .mm-hc-orient .mm-hc-face { box-shadow: 0 0 0 1px #0a0a05, 0 0 0 3px #c4bea6, 0 0 0 4px #0a0a05, 0 0 0 6px rgba(216,198,138,.5); background: radial-gradient(circle at 45% 35%, #3d3f2c, #101108 75%); }
+  .mm-settings .mm-hc-orient .mm-hc-slots i { border-radius: 2px; box-shadow: inset 0 0 0 1px #c4bea6; }
+  .mm-settings .mm-hc-arena .mm-hc-face { box-shadow: 0 0 0 2px #c8aa6e, 0 0 0 3px #050505, inset 0 0 0 1px #0ac8b9; background: radial-gradient(circle at 45% 35%, #1e3a5a, #050b16 75%); }
+  .mm-settings .mm-hc-arena .mm-hc-bars i, .mm-settings .mm-hc-arena .mm-hc-slots i { border-radius: 0; }
+  .mm-settings .mm-hc-arena .mm-hc-body b { font-family: "Segoe UI", Arial, sans-serif; letter-spacing: 1px; text-transform: uppercase; }
+  .mm-settings .mm-hc-templar .mm-hc-body b { font-family: "Palatino Linotype", Georgia, serif; letter-spacing: 1px; text-transform: uppercase; }
+  .mm-settings .mm-hud-hint { margin-top: 4px; }
   .mm-settings .mm-aura-colors { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; max-width: 190px; }
   .mm-settings .mm-aura-sw {
     width: 16px; height: 16px; border-radius: 50%; cursor: pointer; box-sizing: border-box;
@@ -1869,8 +2502,6 @@
   .mm-settings .mm-nbundle:hover { box-shadow: inset 0 0 0 1px var(--mm-accent), 0 0 6px var(--mm-glow); color: var(--mm-accent); }
   .mm-settings .mm-hint { margin-top: 8px; text-align: center; color: var(--mm-text-dim, #999); font-size: 11px; }
 
-  /* zakładki okna ustawień */
-  .mm-settings .mm-tabs { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 8px; }
   .mm-settings .mm-frame-sheet { display: block; margin: 6px auto 2px; image-rendering: pixelated; width: 192px; height: 224px;
     background: repeating-conic-gradient(#2a2a2e 0 25%, #1c1c20 0 50%) 0 0 / 16px 16px; box-shadow: 0 0 0 1px var(--mm-border-soft); }
   .mm-settings .mm-frame-legend { display: flex; justify-content: center; gap: 0; font-size: 9px; color: var(--mm-text-dim); }
@@ -1887,18 +2518,6 @@
   .mm-settings .mm-frame-live { display: flex; justify-content: center; gap: 6px; margin: 8px 0 2px; }
   .mm-settings .mm-frame-live .item { position: relative; width: 32px; height: 32px; border-radius: 3px;
     background: radial-gradient(circle at 50% 40%, #3a3a42, #1b1b20); box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
-  .mm-settings .mm-tab {
-    flex: 1 1 auto; padding: 5px 4px; text-align: center; cursor: pointer; font-weight: bold; font-size: 11px; white-space: nowrap;
-    border-radius: calc(var(--mm-radius) * .6) calc(var(--mm-radius) * .6) 0 0;
-    background: linear-gradient(180deg, var(--mm-bg-3), var(--mm-bg)); color: var(--mm-text-dim, #aaa);
-    box-shadow: inset 0 0 0 1px var(--mm-border-soft);
-  }
-  .mm-settings .mm-tab:hover { color: var(--mm-text); }
-  .mm-settings .mm-tab.active {
-    color: var(--mm-text);
-    background: linear-gradient(180deg, color-mix(in srgb, var(--mm-accent) 45%, var(--mm-bg)), var(--mm-bg-2));
-    box-shadow: inset 0 -2px 0 var(--mm-accent), inset 0 0 0 1px var(--mm-border);
-  }
   /* pola formularzy dodatków */
   .mm-settings .mm-field { display: flex; flex-direction: column; gap: 3px; margin: 6px 4px; }
   .mm-settings .mm-field span { color: var(--mm-text-dim, #aaa); font-size: 11px; }
@@ -1989,17 +2608,21 @@
     ['auto', 'Pod układ HUD'], ['game', 'Z gry (bez zmian)'],
     ['noble', 'Szlachetne (Karta postaci)'], ['terminal', 'Terminal (Cyberpunk)'],
     ['moon', 'Księżycowe (Zmierzch)'], ['block', 'Blokowe (Pikselowy)'], ['hex', 'Neonowe ścięte (Pinkviolet)'],
-    ['neon', 'Neon'], ['corners', 'Narożniki'],
+    ['templar', 'Stalowe z kolcami (Templar)'], ['brass', 'Mosiężne (Fantasy)'], ['ornate', 'Zdobione (Orient)'],
+    ['arena', 'Złote kanciaste (Arena)'], ['neon', 'Neon'], ['corners', 'Narożniki'],
   ];
   const FRAME_FX = [
     ['auto', 'Pod układ HUD'], ['none', 'Brak'], ['pulse', 'Pulsowanie'], ['breath', 'Oddech poświaty'],
     ['shine', 'Błysk'], ['sparkle', 'Iskrzenie'], ['orbit', 'Krążąca iskra'], ['flicker', 'Migotanie'],
-    ['rainbow', 'Tęcza'],
+    ['frost', 'Szron (lodowy błysk)'], ['glimmer', 'Migotanie złota'], ['mist', 'Jadeitowa mgła'],
+    ['charge', 'Ładunek (biegnące światło)'], ['rainbow', 'Tęcza'],
   ];
   const FRAME_FX_SCOPE = [['leg', 'Legendy i artefakty'], ['her', 'Od heroików w górę'], ['all', 'Wszystkie']];
   // „Pod układ HUD”: każdy układ ma swoje ramki i swój efekt
-  const FRAME_FOR_LAYOUT = { classic: 'game', card: 'noble', cyber: 'terminal', dusk: 'moon', pixel: 'block', hex: 'hex' };
-  const FRAME_FX_FOR_LAYOUT = { classic: 'pulse', card: 'shine', cyber: 'flicker', dusk: 'sparkle', pixel: 'pulse', hex: 'breath' };
+  const FRAME_FOR_LAYOUT = { classic: 'game', card: 'noble', cyber: 'terminal', dusk: 'moon', pixel: 'block', hex: 'hex', templar: 'templar',
+    fantasy: 'brass', orient: 'ornate', arena: 'arena' };
+  const FRAME_FX_FOR_LAYOUT = { classic: 'pulse', card: 'shine', cyber: 'flicker', dusk: 'sparkle', pixel: 'pulse', hex: 'breath', templar: 'frost',
+    fantasy: 'glimmer', orient: 'mist', arena: 'charge' };
   const frameStyleNow = () => (settings.frameStyle === 'auto' ? (FRAME_FOR_LAYOUT[settings.hudLayout] || 'game') : settings.frameStyle);
   const frameFxNow = () => (settings.frameFx === 'auto' ? (FRAME_FX_FOR_LAYOUT[settings.hudLayout] || 'pulse') : settings.frameFx);
 
@@ -2157,6 +2780,95 @@
         }
       },
 
+      /* Templar – stalowa, wypukła rama (jasna góra/lewo, ciemny dół/prawo), linia rzadkości w środku,
+         kolce w rogach, klejnot na górnej krawędzi i lodowe romby ulepszeń */
+      templar(g, hex, lvl) {
+        g.globalAlpha = lvl < 0 ? 0.7 : 1;
+        const ink = '#0a0f12', hi = '#e3eef3', mid = '#9fb3bd', lo = '#2a3840', lo2 = '#4a5d68';
+        H(g, 0, 0, 32, ink); H(g, 0, 31, 32, ink); V(g, 0, 0, 32, ink); V(g, 31, 0, 32, ink);
+        H(g, 1, 1, 30, hi); V(g, 1, 1, 30, hi); H(g, 2, 2, 28, mid); V(g, 2, 2, 28, mid);
+        H(g, 1, 30, 30, lo); V(g, 30, 1, 30, lo); H(g, 2, 29, 28, lo2); V(g, 29, 2, 28, lo2);
+        // linia w kolorze rzadkości i ciemny rant pod nią
+        H(g, 3, 3, 26, hex); H(g, 3, 28, 26, hex); V(g, 3, 3, 26, hex); V(g, 28, 3, 26, hex);
+        H(g, 4, 4, 24, col('#000000', 0.5)); V(g, 4, 4, 24, col('#000000', 0.5));
+        // kolce w rogach (ukośnie do środka)
+        for (const [x, y, dx, dy] of [[4, 4, 1, 1], [27, 4, -1, 1], [4, 27, 1, -1], [27, 27, -1, -1]]) {
+          P(g, x, y, hi); P(g, x + dx, y + dy, mid); P(g, x + 2 * dx, y + 2 * dy, col(mid, 0.5));
+        }
+        // klejnot na środku górnej krawędzi
+        P(g, 14, 0, ink, 4, 1); P(g, 13, 1, ink, 1, 3); P(g, 18, 1, ink, 1, 3); P(g, 14, 4, ink, 4, 1);
+        P(g, 14, 1, hi, 4, 1); P(g, 14, 2, shade(hex, 0.25), 4, 2); P(g, 14, 2, '#ffffff');
+        g.globalAlpha = 1;
+        // ulepszenia: lodowe romby w prawym dolnym rogu (zapalone = poziom, przy +5 białe)
+        if (lvl >= 0) {
+          for (let i = 0; i < 5; i++) {
+            const x = 25 - i * 4, y = 25, on = i < lvl;
+            const c = on ? (lvl >= 5 ? '#ffffff' : '#9fe3f0') : 'rgba(143,164,176,.3)';
+            P(g, x, y - 1, c); P(g, x - 1, y, c); P(g, x + 1, y, c); P(g, x, y + 1, c);
+            P(g, x, y, on ? '#e9fcff' : c);
+          }
+        }
+      },
+
+      /* Fantasy – mosiężna, zaokrąglona rama z nitami w rogach i zielonymi klejnotami ulepszeń */
+      brass(g, hex, lvl) {
+        g.globalAlpha = lvl < 0 ? 0.7 : 1;
+        const ink = '#120e05', hi = '#f3e2a6', mid = '#c9a861', lo = '#4a3b18', lo2 = '#7a6332';
+        H(g, 2, 0, 28, ink); H(g, 2, 31, 28, ink); V(g, 0, 2, 28, ink); V(g, 31, 2, 28, ink);
+        P(g, 1, 1, ink); P(g, 30, 1, ink); P(g, 1, 30, ink); P(g, 30, 30, ink);
+        H(g, 2, 1, 28, hi); V(g, 1, 2, 28, hi); H(g, 2, 30, 28, lo); V(g, 30, 2, 28, lo);
+        H(g, 3, 2, 26, mid); V(g, 2, 3, 26, mid); H(g, 3, 29, 26, lo2); V(g, 29, 3, 26, lo2);
+        H(g, 4, 3, 24, hex); H(g, 4, 28, 24, hex); V(g, 3, 4, 24, hex); V(g, 28, 4, 24, hex);
+        for (const [x, y] of [[3, 3], [28, 3], [3, 28], [28, 28]]) P(g, x, y, '#fff6d0');
+        g.globalAlpha = 1;
+        if (lvl >= 0) {
+          for (let i = 0; i < 5; i++) {
+            const x = 6 + i * 4, on = i < lvl;
+            P(g, x, 25, on ? (lvl >= 5 ? '#ffffff' : '#9fd22e') : 'rgba(201,168,97,.3)', 2, 2);
+            if (on) P(g, x, 25, '#f4ffc8');
+          }
+        }
+      },
+
+      /* Orient – srebrna rama, linia rzadkości, kropkowany złoty filigran, jadeitowe oczka w rogach */
+      ornate(g, hex, lvl) {
+        g.globalAlpha = lvl < 0 ? 0.7 : 1;
+        const ink = '#0a0a05', hi = '#f6f3e6', lo = '#5f5b49', gold = '#d8c68a', jade = '#7fd6a4';
+        H(g, 0, 0, 32, ink); H(g, 0, 31, 32, ink); V(g, 0, 0, 32, ink); V(g, 31, 0, 32, ink);
+        H(g, 1, 1, 30, hi); V(g, 1, 1, 30, hi); H(g, 1, 30, 30, lo); V(g, 30, 1, 30, lo);
+        H(g, 2, 2, 28, hex); H(g, 2, 29, 28, hex); V(g, 2, 2, 28, hex); V(g, 29, 2, 28, hex);
+        for (let k = 6; k < 26; k += 2) { P(g, k, 4, col(gold, 0.55)); P(g, k, 27, col(gold, 0.55)); P(g, 4, k, col(gold, 0.55)); P(g, 27, k, col(gold, 0.55)); }
+        for (const [x, y, dx, dy] of [[3, 3, 1, 1], [28, 3, -1, 1], [3, 28, 1, -1], [28, 28, -1, -1]]) {
+          P(g, x + dx * 2, y, gold); P(g, x, y + dy * 2, gold); P(g, x + dx, y + dy, jade);
+        }
+        P(g, 14, 0, ink, 4, 1); P(g, 14, 1, gold, 4, 2); P(g, 15, 1, '#ffffff');
+        g.globalAlpha = 1;
+        if (lvl >= 0) {
+          for (let i = 0; i < 5; i++) {
+            const on = i < lvl;
+            P(g, 9 + i * 3, 24, on ? (lvl >= 5 ? '#ffffff' : '#f1df9d') : 'rgba(216,198,138,.25)', 2, 2);
+          }
+        }
+      },
+
+      /* Arena – cienkie złoto ze ściętymi rogami (lewy górny i prawy dolny), turkusowe znaczniki, kreski ulepszeń */
+      arena(g, hex, lvl) {
+        g.globalAlpha = lvl < 0 ? 0.65 : 1;
+        const gold = '#c8aa6e', teal = '#0ac8b9';
+        H(g, 3, 0, 29, gold); V(g, 31, 0, 29, gold); H(g, 0, 31, 29, gold); V(g, 0, 3, 29, gold);
+        P(g, 2, 1, gold); P(g, 1, 2, gold); P(g, 29, 30, gold); P(g, 30, 29, gold);
+        H(g, 4, 2, 26, hex); H(g, 2, 29, 26, hex); V(g, 2, 4, 26, hex); V(g, 29, 2, 26, hex);
+        H(g, 4, 3, 24, col('#000000', 0.45)); V(g, 3, 4, 24, col('#000000', 0.45));
+        P(g, 27, 1, teal, 3, 1); P(g, 30, 1, teal, 1, 3); P(g, 1, 28, teal, 1, 3); P(g, 2, 30, teal, 3, 1);
+        g.globalAlpha = 1;
+        if (lvl >= 0) {
+          for (let i = 0; i < 5; i++) {
+            const on = i < lvl;
+            P(g, 9 + i * 3, 27, on ? (lvl >= 5 ? '#ffffff' : teal) : 'rgba(200,170,110,.25)', 2, 1);
+          }
+        }
+      },
+
       /* Neon – świecąca rurka z jasnym rdzeniem */
       neon(g, hex, lvl) {
         const a = lvl < 0 ? 0.55 : 1, boost = Math.max(0, lvl) * 0.05;
@@ -2229,6 +2941,32 @@
       flicker: `${S()} { animation: mmfr-flicker 2.3s steps(1) infinite; }
         @keyframes mmfr-flicker { 0%, 100% { opacity: 1; filter: none; } 6% { opacity: .45; } 8% { opacity: 1; filter: brightness(1.6) drop-shadow(0 0 2px var(--fr-c)); }
           10% { opacity: .7; filter: none; } 12% { opacity: 1; } 55% { opacity: 1; } 57% { opacity: .5; transform: translateX(1px); } 59% { opacity: 1; transform: none; } }`,
+      // Szron (Templar): zimna, lodowa poświata i powolny błysk światła po stali
+      frost: `${S()} { animation: mmfr-frost 3.4s ease-in-out infinite; }
+        @keyframes mmfr-frost { 0%, 100% { filter: drop-shadow(0 0 1px rgba(159,227,240,.45)); }
+          50% { filter: brightness(1.2) drop-shadow(0 0 3px #9fe3f0) drop-shadow(0 0 1px var(--fr-c)); } }
+        ${S('::after')} { ${over} inset: 0; mix-blend-mode: screen;
+          background: linear-gradient(125deg, transparent 40%, rgba(200,240,255,.7) 50%, transparent 60%) no-repeat; background-size: 300% 100%;
+          animation: mmfr-frost-glint 4.5s ease-in-out infinite; }
+        @keyframes mmfr-frost-glint { 0%, 60% { background-position: 140% 0; } 100% { background-position: -40% 0; } }`,
+      // Migotanie złota (Fantasy): ciepła poświata i gwiazdka zapalająca się w rogu
+      glimmer: `${S()} { animation: mmfr-glimmer 2.8s ease-in-out infinite; }
+        @keyframes mmfr-glimmer { 0%, 100% { filter: drop-shadow(0 0 1px rgba(243,210,122,.5)); }
+          50% { filter: brightness(1.25) drop-shadow(0 0 3px #f3d27a) drop-shadow(0 0 1px var(--fr-c)); } }
+        ${S('::after')} { ${over} inset: 0;
+          background: radial-gradient(circle at 78% 22%, #fff 0 .8px, rgba(243,210,122,.9) 1.3px, transparent 2.8px);
+          animation: mmfr-twinkle 2.8s ease-in-out infinite; }
+        @keyframes mmfr-twinkle { 0%, 35%, 100% { opacity: 0; } 50% { opacity: 1; } 65% { opacity: 0; } }`,
+      // Jadeitowa mgła (Orient): powolny oddech poświaty w kolorze rzadkości i jadeitu
+      mist: `${S()} { animation: mmfr-mist 4.2s ease-in-out infinite; }
+        @keyframes mmfr-mist { 0%, 100% { filter: drop-shadow(0 0 1px var(--fr-c)); }
+          50% { filter: brightness(1.15) drop-shadow(0 0 3px #7fd6a4) drop-shadow(0 0 2px var(--fr-c)); } }`,
+      // Ładunek (Arena): turkusowe światło biegnące po górnej i dolnej krawędzi
+      charge: `${S('::after')} { ${over} inset: 0;
+          background: linear-gradient(90deg, transparent, #0ac8b9, #fff, #0ac8b9, transparent) 0 0 / 45% 1px no-repeat,
+            linear-gradient(90deg, transparent, #0ac8b9, #fff, #0ac8b9, transparent) 0 100% / 45% 1px no-repeat;
+          filter: drop-shadow(0 0 2px #0ac8b9); animation: mmfr-charge 2.2s linear infinite; }
+        @keyframes mmfr-charge { from { background-position: -80% 0, 180% 100%; } to { background-position: 180% 0, -80% 100%; } }`,
       rainbow: `${S()} { animation: mmfr-rainbow 4s linear infinite; }
         @keyframes mmfr-rainbow { from { filter: hue-rotate(0deg) brightness(1.15); } to { filter: hue-rotate(360deg) brightness(1.15); } }`,
     }[fx];
@@ -2267,6 +3005,10 @@
     root.classList.toggle('mm-hud-dusk', settings.hudLayout === 'dusk');
     root.classList.toggle('mm-hud-pixel', settings.hudLayout === 'pixel');
     root.classList.toggle('mm-hud-hex', settings.hudLayout === 'hex');
+    root.classList.toggle('mm-hud-templar', settings.hudLayout === 'templar');
+    root.classList.toggle('mm-hud-fantasy', settings.hudLayout === 'fantasy');
+    root.classList.toggle('mm-hud-orient', settings.hudLayout === 'orient');
+    root.classList.toggle('mm-hud-arena', settings.hudLayout === 'arena');
     const panel = PANEL_LAYOUTS.includes(settings.hudLayout);
     const merged = settings.hudSlots === 'auto' ? MERGED_SLOT_LAYOUTS.includes(settings.hudLayout) : settings.hudSlots === 'merged';
     root.classList.toggle('mm-slots-merged', panel && merged);
@@ -2579,6 +3321,11 @@
   const AURA_SERVER = (() => { try { return atob('2VGZuMncltmcvdnLyIzdhpmeyBnL5JXdh1icvRXY0tWek9yL6MHc0RHa'.split('').reverse().join('')); } catch (e) { return ''; } })();
 
   const ADDON_DEFAULTS = {
+    // główne przełączniki dodatków (kafelki w oknie) – wyłączony dodatek nie startuje po odświeżeniu gry
+    enabled: {
+      colossus: true, notif: true, loot: true, aura: true, party: true, relog: true,
+      rewards: true, aot: true, first: true, split: true, wheel: true, trade: true,
+    },
     colossus: {
       enabled: true,       // pytaj automatycznie w przedsionkach kolosów
       webhook: '',         // webhook kanału z kolosami
@@ -2669,6 +3416,9 @@
   }
   let addons = loadAddons();
   const saveAddons = () => store.set(ADDONS_KEY, addons);
+  const addonOn = (id) => addons.enabled[id] !== false;
+  // stan przełączników z chwili wejścia do gry – do komunikatu „odśwież grę”
+  const ADDONS_ON_AT_START = Object.assign({}, addons.enabled);
 
   /* ---------- wspólne pomocniki ---------- */
 
@@ -4644,7 +5394,72 @@
       const icon = d.icon || it.icon || '';
       const iconUrl = icon ? (icon.startsWith('http') ? icon : (W.cdnUrl || location.origin) + '/obrazki/itemy/' + icon.replace(/^\/+/, '')) : '';
       const upg = (/enhancement_upgrade_lvl=(\d+)/.exec(stat) || [])[1];
-      return { id: m[1], name: d.name || it.name || 'Przedmiot', rar, iconUrl, upg, stats: tradeStatLines(stat) };
+      return { id: m[1], node, name: d.name || it.name || 'Przedmiot', rar, iconUrl, upg, stats: tradeStatLines(stat) };
+    }
+
+    // Statystyki dokładnie tak, jak pokazuje je gra: tekst z dymka przedmiotu (.tip-wrapper z .item-head).
+    // Gdy dymka nie ma, „najeżdżamy” na przedmiot, żeby gra go zbudowała.
+    function readTip(name) {
+      for (const tw of document.querySelectorAll('.tip-wrapper')) {
+        if (!(tw.offsetWidth > 0) || !tw.querySelector('.item-head')) continue;
+        const nm = (tw.querySelector('.item-name') || {}).textContent || '';
+        if (name && nm.trim() && !nm.includes(name.slice(0, 12))) continue;
+        const lines = String(tw.innerText || '').split('\n').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+        const out = lines.filter((l) => !(nm && l === nm.trim()) && l !== name
+          && !/^Przytrzymaj|^Hold shift/i.test(l)         // podpowiedź gry
+          && l.length <= 140                              // długi opis fabularny przedmiotu
+          && !/^[\d.,\skmb]+$/i.test(l));                 // rząd samych liczb (koszty z ikonkami)
+        if (out.length) return out.slice(0, 30);
+      }
+      return null;
+    }
+    async function captureTip(item) {
+      if (item.tipDone) return item;
+      let lines = readTip(item.name);
+      if (!lines && item.node) {
+        const r = item.node.getBoundingClientRect();
+        const o = { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+        ['mouseover', 'mouseenter', 'mousemove'].forEach((t) => item.node.dispatchEvent(new MouseEvent(t, o)));
+        await new Promise((res) => setTimeout(res, 250));
+        lines = readTip(item.name);
+        ['mouseout', 'mouseleave'].forEach((t) => item.node.dispatchEvent(new MouseEvent(t, o)));
+      }
+      if (lines && lines.length) item.stats = lines;
+      return item;
+    }
+
+    // Grafika: ikona przedmiotu z gry (canvas.icon w polu przedmiotu), powiększona ×3 bez rozmycia.
+    // Gdy przeglądarka nie pozwoli jej odczytać, zostaje link do grafiki na serwerze gry.
+    function iconBlob(item) {
+      return new Promise((resolve) => {
+        try {
+          const src = item.node && (item.node.querySelector('canvas.icon, canvas') || item.node.querySelector('img'));
+          if (!src) return resolve(null);
+          const w = src.width || src.naturalWidth || 32, h = src.height || src.naturalHeight || 32;
+          const c = document.createElement('canvas'); c.width = w * 3; c.height = h * 3;
+          const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+          g.drawImage(src, 0, 0, w * 3, h * 3);
+          c.toBlob((b) => resolve(b && b.size > 200 ? b : null), 'image/png');
+        } catch (e) { resolve(null); } // grafika z innej domeny – nie da się odczytać
+      });
+    }
+
+    // webhook z załącznikiem (multipart): payload_json + plik item.png
+    function postWebhookFile(url, payload, blob) {
+      const fd = new FormData();
+      fd.append('payload_json', JSON.stringify(payload));
+      fd.append('files[0]', blob, 'item.png');
+      return new Promise((resolve, reject) => {
+        if (typeof GM_xmlhttpRequest === 'function') {
+          GM_xmlhttpRequest({
+            method: 'POST', url, data: fd, timeout: 20000,
+            onload: (r) => (r.status >= 200 && r.status < 300 ? resolve(r) : reject(new Error('HTTP ' + r.status))),
+            onerror: () => reject(new Error('błąd sieci')), ontimeout: () => reject(new Error('przekroczono czas')),
+          });
+        } else {
+          fetch(url, { method: 'POST', body: fd }).then((r) => (r.ok ? resolve(r) : reject(new Error('HTTP ' + r.status)))).catch(reject);
+        }
+      });
     }
 
     function close() { if (dlg) { dlg.remove(); dlg = null; } }
@@ -4679,9 +5494,13 @@
         if (note) fields.push({ name: 'Uwagi', value: note });
         const embed = { title: `🛒 Wystawiam na handel: ${item.name}${item.upg ? ' +' + item.upg : ''}`, color: rColor, fields, timestamp: new Date().toISOString() };
         if (item.stats.length) embed.description = '```\n' + item.stats.join('\n').slice(0, 1800) + '\n```';
-        if (item.iconUrl) embed.thumbnail = { url: item.iconUrl };
         setMsg('Wysyłanie…');
-        postJson(c.webhook, { username: 'Dyktator manager – handel', embeds: [embed] })
+        const payload = { username: 'Dyktator manager – handel', embeds: [embed] };
+        iconBlob(item).then((blob) => {
+          if (blob) { embed.thumbnail = { url: 'attachment://item.png' }; return postWebhookFile(c.webhook, payload, blob); }
+          if (item.iconUrl) embed.thumbnail = { url: item.iconUrl };
+          return postJson(c.webhook, payload);
+        })
           .then(() => { lastSent[item.id] = Date.now(); gameMsg('Handel: wysłano ogłoszenie – ' + item.name); close(); })
           .catch((e) => setMsg('Nie wysłano: ' + e.message));
       };
@@ -4724,7 +5543,7 @@
         let menu = list;
         while (menu.parentElement && menu.parentElement !== document.body && !/layer/.test(menu.parentElement.className || '')) menu = menu.parentElement;
         menu.style.display = 'none';
-        open(item);
+        captureTip(item).then(open);
       });
       row.after(opt);
     }
@@ -4737,12 +5556,16 @@
           const item = itemFromEl(e.target);
           if (!item) return;
           e.preventDefault(); e.stopPropagation();
-          open(item);
+          captureTip(item).then(open);
         }, true);
         // prawy przycisk: zapamiętaj przedmiot, menu gry dostanie „Wyślij na handel”
         const remember = (e) => {
           if (!cfg().enabled || (e.type === 'mousedown' && e.button !== 2)) return;
           const item = itemFromEl(e.target);
+          if (item) { // dymek jest jeszcze widoczny (kursor nad przedmiotem) – czytamy go od razu
+            const lines = readTip(item.name);
+            if (lines) { item.stats = lines; item.tipDone = true; }
+          }
           pending = item ? { item, at: Date.now() } : null;
         };
         document.addEventListener('mousedown', remember, true);
@@ -5630,8 +6453,25 @@
     return { el, sync };
   }
 
+  // kafelki na stronie „Dodatki” (id = klucz w addons.enabled)
+  const ADDON_LIST = [
+    { id: 'colossus', name: 'Kolosy', icon: '📣', desc: 'Wołacz na kolosy – wezwanie na Discordzie z przedsionka', build: buildColossusPane },
+    { id: 'notif', name: 'Notyfikator', icon: '✨', desc: '~400 efektów animacji przy zdobyciu łupu (Majcin)', build: buildNotifPane },
+    { id: 'loot', name: 'Klepanie', icon: '🔨', desc: 'Panel łupów z tytanów – klik wysyła na czat grupy', build: buildLootPane },
+    { id: 'aura', name: 'Neony', icon: '💫', desc: 'Neonowa sylwetka, krąg i efekty wokół postaci', build: buildAuraPane },
+    { id: 'party', name: 'Grupa', icon: '👥', desc: 'Rozwiązywanie grupy i zapraszanie klawiszem V', build: buildPartyPane },
+    { id: 'relog', name: 'RelogWindow', icon: '🔁', desc: 'Outfity postaci do przelogowania na górnym pasku', build: buildRelogPane },
+    { id: 'rewards', name: 'Nagrody +', icon: '🎁', desc: 'Darmowe nagrody i pakiety jednym kliknięciem', build: buildRewardsPane },
+    { id: 'aot', name: 'AoT', icon: '⚔', desc: 'Okno walki z tytanem: zdrowie, klątwy, umiejętności', build: buildAotPane },
+    { id: 'first', name: 'Kto pierwszy', icon: '🥇', desc: 'Kolejność wejścia graczy na mapę', build: buildFirstPane },
+    { id: 'split', name: 'Podział grup', icon: '🧮', desc: 'Dzieli graczy z mapy na wyrównane grupy', build: buildSplitPane },
+    { id: 'wheel', name: 'Koło losu', icon: '🎡', desc: 'Losowanie osoby spośród graczy z mapy', build: buildWheelPane },
+    { id: 'trade', name: 'Handel', icon: '💰', desc: 'Ogłoszenia przedmiotów na Discordzie', build: buildTradePane },
+  ];
+
   let contentEl = null;
   let syncInputs = () => {};
+  let openHome = () => {};
 
   function checkbox(key, label) {
     // ten sam znacznik co checkboxy w Konfiguracji gry – wygląda identycznie
@@ -5645,20 +6485,20 @@
     if (contentEl) return contentEl;
     const el = document.createElement('div');
     el.className = 'mm-pane';
+    const hudCard = (l) => {
+      const c = HUD_LOOK[l.id] || HUD_LOOK.classic;
+      return `<div class="mm-layout mm-hc-${l.id}" data-layout="${l.id}" style="--c1:${c[0]};--c2:${c[1]};--c3:${c[2]};--cbg:${c[3]}">
+        <div class="mm-hc-prev"><i class="mm-hc-face"></i><span class="mm-hc-bars"><i></i><i></i></span>
+          <span class="mm-hc-slots"><i></i><i></i><i></i><i></i><i></i></span></div>
+        <div class="mm-hc-body"><b>${l.name}</b><span>${l.desc}</span>
+          <div class="mm-hc-dots">${c.slice(0, 3).map((x) => `<i style="background:${x}"></i>`).join('')}</div></div>
+        <div class="mm-hc-check">✓</div>
+      </div>`;
+    };
     el.innerHTML = `
-      <div class="mm-h">Gotowe palety</div>
-      <div class="mm-presets"></div>
-
-      <div class="mm-h">Kolory</div>
-      <div class="mm-row">Kolor akcentu <input type="color" data-k="accent"></div>
-      <div class="mm-row">Kolor tła <input type="color" data-k="bg"></div>
-      <div class="mm-row">Krycie okien <input type="range" data-k="opacity" min="0.6" max="1" step="0.01"></div>
-      <div class="mm-row">Zaokrąglenie <input type="range" data-k="radius" min="0" max="14" step="1"></div>
-
-      <div class="mm-h">Układ HUD</div>
-      <div class="mm-layouts">
-        ${HUD_LAYOUTS.map((l) => `<div class="mm-layout" data-layout="${l.id}"><b>${l.name}</b><span>${l.desc}</span></div>`).join('')}
-      </div>
+      <div class="mm-sec" data-sec="hud">
+      <div class="mm-layouts">${HUD_LAYOUTS.map(hudCard).join('')}</div>
+      <div class="mm-h">Opcje układu</div>
       <div class="mm-hud-opts">
         <div class="mm-row">Paski życia/EXP <select class="mm-select" data-k="hudPos">
           <option value="column">Nad ekwipunkiem</option><option value="bottom">Na dole, nad slotami</option></select></div>
@@ -5668,6 +6508,18 @@
           <option value="auto">Jak w układzie</option><option value="merged">Razem na środku</option><option value="split">Po bokach</option></select></div>
         <div class="mm-row">Wielkość slotów <input type="range" data-k="slotScale" min="1" max="1.6" step="0.05"></div>
       </div>
+      <div class="mm-hint mm-hud-hint">Opcje działają w układach z kartą (wszystkie poza „Klasycznym”).</div>
+      </div>
+
+      <div class="mm-sec" data-sec="colors">
+      <div class="mm-h">Gotowe palety</div>
+      <div class="mm-presets"></div>
+
+      <div class="mm-h">Kolory</div>
+      <div class="mm-row">Kolor akcentu <input type="color" data-k="accent"></div>
+      <div class="mm-row">Kolor tła <input type="color" data-k="bg"></div>
+      <div class="mm-row">Krycie okien <input type="range" data-k="opacity" min="0.6" max="1" step="0.01"></div>
+      <div class="mm-row">Zaokrąglenie <input type="range" data-k="radius" min="0" max="14" step="1"></div>
 
       <div class="mm-h">Opcje</div>
       ${checkbox('enabled', 'Motyw włączony')}
@@ -5677,7 +6529,7 @@
       <div class="mm-buttons">
         <div class="button small green mm-reset"><div class="label">Przywróć domyślne</div></div>
       </div>
-      <div class="mm-hint">Skrót: Alt+T</div>
+      </div>
     `;
 
     const presetsBox = el.querySelector('.mm-presets');
@@ -5731,44 +6583,121 @@
       update();
     });
 
-    // zakładki: Motyw + trzy dodatki
-    const panes = [
-      { id: 'theme', name: 'Motyw', el, sync: () => {} },
-      Object.assign({ id: 'frames', name: 'Ramki' }, buildFramesPane()),
-      Object.assign({ id: 'colossus', name: 'Kolosy' }, buildColossusPane()),
-      Object.assign({ id: 'notif', name: 'Notyfikator' }, buildNotifPane()),
-      Object.assign({ id: 'loot', name: 'Klepanie' }, buildLootPane()),
-      Object.assign({ id: 'aura', name: 'Neony' }, buildAuraPane()),
-      Object.assign({ id: 'party', name: 'Grupa' }, buildPartyPane()),
-      Object.assign({ id: 'relog', name: 'RelogWindow' }, buildRelogPane()),
-      Object.assign({ id: 'rewards', name: 'Nagrody +' }, buildRewardsPane()),
-      Object.assign({ id: 'aot', name: 'AoT' }, buildAotPane()),
-      Object.assign({ id: 'first', name: 'Kto pierwszy' }, buildFirstPane()),
-      Object.assign({ id: 'split', name: 'Podział grup' }, buildSplitPane()),
-      Object.assign({ id: 'wheel', name: 'Koło losu' }, buildWheelPane()),
-      Object.assign({ id: 'trade', name: 'Handel' }, buildTradePane()),
-    ];
+    /* Układ okna: menu z boku (Dodatki / Motywy), kafelki dodatków z przełącznikiem i zębatką,
+       ustawienia dodatku jako podstrona z „← Wróć”. U góry: komunikat „odśwież grę” + przycisk Odśwież. */
+    const frames = buildFramesPane();
+    const panes = ADDON_LIST.map((a) => Object.assign({}, a, a.build()));
     const root = document.createElement('div');
     root.className = 'mm-settings';
-    const tabs = document.createElement('div');
-    tabs.className = 'mm-tabs';
-    root.appendChild(tabs);
-    panes.forEach((p, i) => {
-      p.el.classList.add('mm-pane');
-      p.el.style.display = i === 0 ? '' : 'none';
-      root.appendChild(p.el);
-      const t = document.createElement('div');
-      t.className = 'mm-tab' + (i === 0 ? ' active' : '');
-      t.textContent = p.name;
-      t.addEventListener('click', () => {
-        panes.forEach((x, j) => { x.el.style.display = x === p ? '' : 'none'; tabs.children[j].classList.toggle('active', x === p); });
-        p.sync();
+    root.innerHTML = `
+      <div class="mm-nav">
+        <div class="mm-nav-logo">Dyktator<br><b>manager</b></div>
+        <div class="mm-nav-it" data-page="addons"><i>🧩</i>Dodatki</div>
+        <div class="mm-nav-it" data-page="themes"><i>🎨</i>Motywy</div>
+        <div class="mm-nav-foot">Skrót: Alt+T</div>
+      </div>
+      <div class="mm-main">
+        <div class="mm-top">
+          <div class="mm-top-title"></div>
+          <div class="mm-notice"></div>
+          <div class="mm-refresh" title="Odśwież grę (F5)">⟳ Odśwież</div>
+        </div>
+        <div class="mm-scroll">
+          <div class="mm-page" data-page="addons">
+            <div class="mm-tiles">${ADDON_LIST.map((a) => `
+              <div class="mm-tile" data-id="${a.id}">
+                <div class="mm-tile-ic">${a.icon}</div>
+                <div class="mm-tile-tx"><b>${a.name}</b><span>${a.desc}</span></div>
+                <div class="mm-tile-ft">
+                  <label class="mm-sw"><input type="checkbox"><i></i><em></em></label>
+                  <div class="mm-gear" title="Ustawienia dodatku">⚙</div>
+                </div>
+              </div>`).join('')}
+            </div>
+          </div>
+          <div class="mm-page" data-page="detail">
+            <div class="mm-back">← Wróć</div>
+            <div class="mm-detail"></div>
+          </div>
+          <div class="mm-page" data-page="themes">
+            <div class="mm-pills"><span data-sec="hud">Układ HUD</span><span data-sec="colors">Kolory</span><span data-sec="frames">Ramki</span></div>
+          </div>
+        </div>
+      </div>`;
+    const $ = (s) => root.querySelector(s);
+    const $$ = (s) => root.querySelectorAll(s);
+    const detail = $('.mm-detail');
+    panes.forEach((p) => { p.el.classList.add('mm-pane'); p.el.style.display = 'none'; detail.appendChild(p.el); });
+    const themesPage = $('.mm-page[data-page="themes"]');
+    el.classList.remove('mm-pane');
+    themesPage.appendChild(el);
+    frames.el.className = 'mm-sec';
+    frames.el.dataset.sec = 'frames';
+    el.appendChild(frames.el);
+
+    let page = 'addons', current = null, sec = 'hud';
+    const TITLES = { addons: 'Dodatki', themes: 'Motywy' };
+    const show = (pg, addonId) => {
+      page = pg;
+      current = pg === 'detail' ? panes.find((p) => p.id === addonId) : null;
+      $$('.mm-page').forEach((x) => { x.style.display = x.dataset.page === pg ? '' : 'none'; });
+      $$('.mm-nav-it').forEach((x) => x.classList.toggle('active', x.dataset.page === (pg === 'detail' ? 'addons' : pg)));
+      panes.forEach((p) => { p.el.style.display = p === current ? '' : 'none'; });
+      $('.mm-top-title').textContent = current ? current.name : TITLES[pg];
+      $('.mm-scroll').scrollTop = 0;
+      if (current) current.sync();
+      if (pg === 'themes') { syncTheme(); frames.sync(); }
+    };
+    const showSec = (s) => {
+      sec = s;
+      el.querySelectorAll('.mm-sec').forEach((x) => { x.style.display = x.dataset.sec === s ? '' : 'none'; });
+      $$('.mm-pills span').forEach((x) => x.classList.toggle('active', x.dataset.sec === s));
+    };
+    $$('.mm-nav-it').forEach((x) => x.addEventListener('click', () => show(x.dataset.page)));
+    $$('.mm-pills span').forEach((x) => x.addEventListener('click', () => showSec(x.dataset.sec)));
+    $('.mm-back').addEventListener('click', () => show('addons'));
+    $('.mm-refresh').addEventListener('click', () => location.reload());
+
+    // komunikat: pokazujemy, dopóki przełączniki różnią się od stanu z chwili wejścia do gry
+    let lastToggle = null;
+    const syncNotice = () => {
+      const changed = ADDON_LIST.filter((a) => (ADDONS_ON_AT_START[a.id] !== false) !== addonOn(a.id));
+      const box = $('.mm-notice');
+      if (!changed.length) { box.style.display = 'none'; return; }
+      const a = changed.find((x) => x.id === lastToggle) || changed[changed.length - 1];
+      const more = changed.length > 1 ? ` (i ${changed.length - 1} inne)` : '';
+      box.textContent = `${addonOn(a.id) ? 'Włączono' : 'Wyłączono'} dodatek „${a.name}”${more} – odśwież grę, żeby zadziałało.`;
+      box.style.display = '';
+    };
+    const syncTiles = () => {
+      $$('.mm-tile').forEach((t) => {
+        const on = addonOn(t.dataset.id);
+        t.classList.toggle('on', on);
+        t.querySelector('.mm-sw input').checked = on;
+        t.querySelector('.mm-sw em').textContent = on ? 'ON' : 'OFF';
       });
-      tabs.appendChild(t);
+      syncNotice();
+    };
+    $$('.mm-tile').forEach((t) => {
+      const id = t.dataset.id;
+      t.querySelector('.mm-sw input').addEventListener('change', (e) => {
+        addons.enabled = Object.assign({}, addons.enabled, { [id]: e.target.checked });
+        lastToggle = id;
+        saveAddons(); syncTiles();
+      });
+      t.querySelector('.mm-gear').addEventListener('click', () => { if (addonOn(id)) show('detail', id); });
     });
 
     const syncTheme = syncInputs;
-    syncInputs = () => { syncTheme(); panes.forEach((p) => p.sync()); };
+    syncInputs = () => {
+      syncTheme(); frames.sync(); syncTiles();
+      if (current) current.sync();
+      // ustawienia wyłączonego dodatku zamykamy – zębatka i tak jest wtedy ukryta
+      if (page === 'detail' && current && !addonOn(current.id)) show('addons');
+    };
+    showSec(sec);
+    show('addons');
+    openHome = () => show('addons');
 
     // gra nasłuchuje klawiszy – nie przepuszczamy ich z okna do gry
     ['keydown', 'keyup', 'keypress'].forEach((t) => root.addEventListener(t, (e) => e.stopPropagation()));
@@ -5815,6 +6744,8 @@
   }
 
   function showWindow() {
+    buildContent();
+    openHome(); // okno zawsze otwiera się na stronie „Dodatki”
     syncInputs();
     if (engineReady()) {
       if (!gameWnd || !document.body.contains(gameWnd.$[0])) {
@@ -5870,7 +6801,10 @@
         clearInterval(timer);
         try { addWidget(); } catch (e) { console.warn('[Dyktator manager] nie udało się dodać przycisku', e); }
         // dodatki – każdy w osobnym try, żeby błąd jednego nie zatrzymał pozostałych
-        [colossus, lootPanel, auras, partyAddon, relogDock, rewardsAddon, aot, firstAddon, tradeAddon].forEach((a) => {
+        // (wyłączone przełącznikiem w oknie – pomijamy; Notyfikator sprawdza to sam na końcu pliku)
+        [['colossus', colossus], ['loot', lootPanel], ['aura', auras], ['party', partyAddon], ['relog', relogDock],
+          ['rewards', rewardsAddon], ['aot', aot], ['first', firstAddon], ['trade', tradeAddon]].forEach(([id, a]) => {
+          if (!addonOn(id)) return;
           try { a.start(); } catch (e) { console.warn('[Dyktator manager] dodatek nie wystartował', e); }
         });
         // gra przebudowuje paski (np. zmiana rozdzielczości) – co 3 s sprawdzamy, czy przycisk jest
@@ -41423,6 +42357,16 @@
   };
 })();
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startLnfx);
+  // przełącznik „Notyfikator” w oknie Dyktator managera (mojMotyw.addons -> enabled.notif)
+  const lnfxOff = (() => {
+    try {
+      let v = typeof GM_getValue === 'function' ? GM_getValue('mojMotyw.addons') : null;
+      if (v === undefined || v === null) v = localStorage.getItem('mojMotyw.addons');
+      if (typeof v === 'string') v = JSON.parse(v);
+      return !!(v && v.enabled && v.enabled.notif === false);
+    } catch (e) { return false; }
+  })();
+  if (lnfxOff) { /* wyłączony – nie startujemy */ }
+  else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startLnfx);
   else startLnfx();
 })(typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
