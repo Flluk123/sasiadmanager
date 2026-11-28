@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      6.0.1
+// @version      6.14.0
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -45,6 +45,9 @@
     hudPos: 'column',    // 'column' = nad ekwipunkiem, 'bottom' = na dole nad slotami
     hudPortrait: 'auto', // 'auto' = jak w układzie, 'show' = pokaż postać, 'hide' = ukryj
     hudSlots: 'auto',    // 'auto' = jak w układzie, 'merged' = razem na środku, 'split' = po bokach
+    frameStyle: 'auto',  // ramki przedmiotów: 'auto' = pod układ HUD, 'game' = z gry, albo styl z FRAME_STYLES
+    frameFx: 'auto',     // efekt ramek: 'auto' = pod układ HUD, 'none' albo efekt z FRAME_FX
+    frameFxScope: 'leg', // które ramki animować: 'leg' = legendy i artefakty, 'her' = od heroików, 'all' = wszystkie
   };
 
   const HUD_LAYOUTS = [
@@ -53,11 +56,12 @@
     { id: 'cyber',   name: 'Cyberpunk', desc: 'Neonowy terminal, glitch, sloty 1–8 razem na środku' },
     { id: 'dusk',    name: 'Zmierzch', desc: 'Fiolet i zachód słońca, portret w wirze, świetliki' },
     { id: 'pixel',   name: 'Pikselowy', desc: 'Styl gier blokowych: wypukłe ramki, grube paski z ikonami, hotbar' },
+    { id: 'hex',     name: 'Pinkviolet', desc: 'Magentowy neon na siatce, sześciokątne przyciski i portret' },
   ];
   // układy, w których karta z paskami stoi nad ekwipunkiem, a kula życia znika
-  const PANEL_LAYOUTS = ['card', 'cyber', 'dusk', 'pixel'];
+  const PANEL_LAYOUTS = ['card', 'cyber', 'dusk', 'pixel', 'hex'];
   // układy ze slotami 1–8 złączonymi w jeden pasek na środku
-  const MERGED_SLOT_LAYOUTS = ['cyber', 'dusk', 'pixel'];
+  const MERGED_SLOT_LAYOUTS = ['cyber', 'dusk', 'pixel', 'hex'];
 
   const PRESETS = [
     { name: 'Złoto',    accent: '#e0a33a', bg: '#141416' },
@@ -107,6 +111,13 @@
     store.set(STORAGE_KEY, settings);
   }
   let settings = loadSettings();
+  // ramki z wersji 6.1: stare nazwy stylów i wyłączone pulsowanie
+  {
+    const OLD_FRAMES = { pixel: 'block', cyber: 'terminal', glow: 'moon', gem: 'noble' };
+    if (OLD_FRAMES[settings.frameStyle]) settings.frameStyle = OLD_FRAMES[settings.frameStyle];
+    if (settings.frameAnim === false && settings.frameFx === 'auto') settings.frameFx = 'none';
+    delete settings.frameAnim;
+  }
 
   /* ===================== KOLORY ===================== */
 
@@ -175,6 +186,28 @@
     [2, 1, 3, 1, '#cfe8ff'], [2, 2, 3, 1, '#f6c35b'], [3, 3, 1, 1, '#f6c35b'],
     [2, 6, 3, 1, '#e8a33c'], [2, 7, 3, 1, '#c97b2a'], [3, 5, 1, 1, '#f6c35b'],
   ]);
+
+  // Sześciokąty do układu „Heksagon” (SVG): przyciski paska, ramka portretu i ozdoba karty
+  const svgUrl = (body, vb) => 'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" preserveAspectRatio="none">${body}</svg>`);
+  const hexBtn = (stroke, top, bottom, blur) => svgUrl(
+    `<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>`
+    + `<filter id="g" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="${blur}" result="b"/>`
+    + `<feFlood flood-color="${stroke}"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`
+    + `<polygon points="22,3 39.5,12.5 39.5,31.5 22,41 4.5,31.5 4.5,12.5" fill="url(#f)" stroke="${stroke}" stroke-width="1.8" filter="url(#g)"/>`
+    + `<polygon points="22,7 36,14.8 36,29.2 22,37 8,29.2 8,14.8" fill="none" stroke="${stroke}" stroke-opacity=".28" stroke-width="1"/>`, '0 0 44 44');
+  const HEX_BTN = hexBtn('#ff2bd6', '#2a0d45', '#12061f', 1.2);
+  const HEX_BTN_HOVER = hexBtn('#ff8ae9', '#4a1470', '#1d0833', 2.2);
+  const HEX_BTN_OPEN = hexBtn('#ffffff', '#b03cff', '#4a1470', 2.6);
+  const HEX_PORTRAIT = svgUrl(
+    '<polygon points="27,1.5 52.5,15.5 52.5,44.5 27,58.5 1.5,44.5 1.5,15.5" fill="none" stroke="#ff2bd6" stroke-width="2"/>'
+    + '<polygon points="27,5 49,17.2 49,42.8 27,55 5,42.8 5,17.2" fill="none" stroke="#b56cff" stroke-opacity=".45" stroke-width="1"/>', '0 0 54 60');
+  const HEX_DECOR = svgUrl(
+    '<g fill="none" stroke-width="1.4">'
+    + '<polygon points="30,4 46,13 46,31 30,40 14,31 14,13" stroke="#ff2bd6" stroke-opacity=".5"/>'
+    + '<polygon points="62,22 78,31 78,49 62,58 46,49 46,31" stroke="#ff2bd6" stroke-opacity=".9"/>'
+    + '<polygon points="30,44 46,53 46,71 30,80 14,71 14,53" stroke="#b56cff" stroke-opacity=".35"/>'
+    + '<polygon points="94,4 110,13 110,31 94,40 78,31 78,13" stroke="#b56cff" stroke-opacity=".3"/></g>', '0 0 112 82');
 
   const THEME_CSS = `
   :root {
@@ -1374,6 +1407,400 @@
     html.mm-hud-pixel .mm-hud *, html.mm-hud-pixel .mm-hud *::before { animation: none !important; transition: none !important; }
   }
 
+  /* =====================================================================
+     Układ HUD: PINKVIOLET – magentowy neon na fioletowej siatce, sześciokąty, ścięte panele
+     ===================================================================== */
+  html.mm-hud-hex {
+    --mm-hud-h: 106px;
+    --hx-a: #ff2bd6; --hx-a2: #ff8ae9; --hx-b: #8b2cf5; --hx-bg: #12061f; --hx-bg2: #1f0a38; --hx-red: #ff2b6a;
+    --hx-font: "Segoe UI", Verdana, Arial, sans-serif;
+    --hx-grid:
+      linear-gradient(rgba(255,43,214,.08) 1px, transparent 1px) 0 0 / 12px 12px,
+      linear-gradient(90deg, rgba(255,43,214,.08) 1px, transparent 1px) 0 0 / 12px 12px;
+  }
+
+  /* ---------- karta: ścięte rogi, neonowa ramka, siatka i sześciokąty w rogu ---------- */
+  html.mm-hud-hex .mm-hud {
+    height: 96px; border: 0; border-radius: 0; padding: 7px 12px 6px 6px; gap: 9px;
+    background: linear-gradient(135deg, var(--hx-a), var(--hx-b) 55%, var(--hx-a));
+    clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+    box-shadow: none; color: #f3e6ff; font-family: var(--hx-font);
+  }
+  html.mm-hud-hex .mm-hud::before {
+    content: ""; position: absolute; inset: 1px; z-index: -1;
+    clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 15px 100%, 0 calc(100% - 15px));
+    background:
+      url("${HEX_DECOR}") right -14px bottom -22px / 92px 68px no-repeat,
+      var(--hx-grid),
+      radial-gradient(110% 90% at 100% 100%, rgba(255,43,214,.2), transparent 60%),
+      linear-gradient(160deg, var(--hx-bg2), var(--hx-bg));
+  }
+  html.mm-hud-hex .mm-hud.mm-hud-low { animation: mm-hx-alarm 1.1s ease-in-out infinite; }
+  @keyframes mm-hx-alarm { 50% { background: linear-gradient(135deg, var(--hx-red), #ff9a3c 55%, var(--hx-red)); } }
+  /* portret w sześciokącie z neonowym obrysem, poziom na skośnej plakietce */
+  html.mm-hud-hex .mm-hud-left { flex: 0 0 54px; position: relative; justify-content: center; }
+  html.mm-hud-hex .mm-hud-portrait {
+    width: 50px; height: 56px; border-radius: 0; box-shadow: none;
+    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+    background: radial-gradient(circle at 50% 40%, #4a1470, var(--hx-bg) 75%);
+  }
+  html.mm-hud-hex .mm-hud-left::before {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 56px; height: 62px; margin: -31px 0 0 -28px;
+    background: url("${HEX_PORTRAIT}") center / 100% 100% no-repeat; pointer-events: none; z-index: 1;
+    filter: drop-shadow(0 0 4px var(--hx-a));
+  }
+  html.mm-hud-hex .mm-hud-lvl {
+    position: absolute; left: 50%; bottom: -2px; transform: translateX(-50%); z-index: 2;
+    border: 0; border-radius: 0; padding: 0 10px; font-size: 10px; line-height: 14px; letter-spacing: .5px;
+    background: linear-gradient(90deg, var(--hx-b), var(--hx-a)); color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.4);
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  html.mm-hud-hex .mm-hud-nick {
+    color: #fff; font-weight: 800; font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+    text-shadow: 0 0 8px var(--hx-a), 0 0 2px var(--hx-a); padding-right: 22px;
+  }
+  html.mm-hud-hex .mm-hud > .lagmeter { filter: grayscale(1) sepia(1) hue-rotate(270deg) saturate(4) brightness(1.2); }
+  html.mm-hud-hex .mm-hud-row { gap: 3px; }
+  html.mm-hud-hex .mm-hud-label {
+    justify-content: flex-start; gap: 7px; font-size: 9px; letter-spacing: .6px; text-transform: lowercase; color: rgba(243,230,255,.72);
+  }
+  html.mm-hud-hex .mm-hud-label b { color: var(--hx-a2); font-weight: bold; text-transform: none; text-shadow: 0 0 6px var(--hx-a); }
+  html.mm-hud-hex .mm-hud-bar { height: 4px; border-radius: 0; background: rgba(255,255,255,.08); box-shadow: none; overflow: visible; }
+  html.mm-hud-hex .mm-hud-bar > i {
+    border-radius: 0;
+    background:
+      linear-gradient(transparent 30%, rgba(255,255,255,.9) 30% 70%, transparent 70%),
+      linear-gradient(90deg, var(--hx-b), var(--hx-a));
+  }
+  html.mm-hud-hex .mm-hud-hp  > i { box-shadow: 0 0 6px var(--hx-a), 0 0 12px rgba(255,43,214,.5); }
+  html.mm-hud-hex .mm-hud-exp > i {
+    background: linear-gradient(transparent 30%, rgba(255,255,255,.9) 30% 70%, transparent 70%), linear-gradient(90deg, #5b2cf5, #b56cff);
+    box-shadow: 0 0 6px #b56cff;
+  }
+  html.mm-hud-hex .mm-hud-ttl > i {
+    background: linear-gradient(transparent 30%, rgba(255,255,255,.9) 30% 70%, transparent 70%), linear-gradient(90deg, #ff2b6a, #ff9a3c);
+    box-shadow: 0 0 6px #ff5a7a;
+  }
+  html.mm-hud-hex .mm-hud.mm-hud-low .mm-hud-hp > i { animation: mm-hud-pulse .8s ease-in-out infinite; }
+
+  /* ---------- górny panel: trapez z neonową ramką i siatką ---------- */
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container {
+    background: none !important; box-shadow: none; filter: none !important; z-index: 0;
+    color: #f3e6ff; font-family: var(--hx-font);
+  }
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container::before,
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container::after {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+  }
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container::before {
+    inset: 0; clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 20px 100%);
+    background: linear-gradient(90deg, var(--hx-b), var(--hx-a) 50%, var(--hx-b));
+    filter: drop-shadow(0 0 6px var(--hx-a));
+  }
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container::after {
+    left: 2px; right: 2px; top: 0; bottom: 2px;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 19px) 100%, 19px 100%);
+    background:
+      linear-gradient(90deg, transparent 8%, rgba(255,43,214,.35) 50%, transparent 92%) 0 20px / 100% 1px no-repeat,
+      linear-gradient(90deg, transparent 8%, rgba(255,43,214,.35) 50%, transparent 92%) 0 38px / 100% 1px no-repeat,
+      var(--hx-grid),
+      linear-gradient(180deg, var(--hx-bg2), var(--hx-bg));
+  }
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container .heroname {
+    color: #fff !important; font-weight: 800; text-transform: uppercase; letter-spacing: 1.5px;
+    text-shadow: 0 0 8px var(--hx-a), 0 0 2px var(--hx-a);
+  }
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container .location-id { color: var(--hx-a2) !important; }
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container .herolvl,
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container .world-name { color: #c9a6ff; }
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container .herogold,
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container .herocredits { color: #ffe1f7; font-weight: bold; }
+  html.mm-on.mm-hud-hex .interface-layer .positioner.top .hud-container .hero_class {
+    filter: grayscale(1) sepia(1) hue-rotate(270deg) saturate(4) drop-shadow(0 0 2px var(--hx-a));
+  }
+
+  /* ---------- przyciski paska: sześciokąty (kształt rysowany pod ikoną, liczniki gry zostają widoczne) ---------- */
+  html.mm-on.mm-hud-hex .widget-button {
+    background: none !important; border-color: transparent !important; border-radius: 0 !important;
+    box-shadow: none !important; filter: none;
+  }
+  html.mm-on.mm-hud-hex .widget-button::before {
+    inset: -2px !important; z-index: -1; border-radius: 0; box-shadow: none !important;
+    background: url("${HEX_BTN}") center / 100% 100% no-repeat !important;
+  }
+  html.mm-on.mm-hud-hex .widget-button::after { box-shadow: none !important; } /* kwadratowy cień gry pod przyciskiem */
+  html.mm-on.mm-hud-hex .widget-button:hover::before { background-image: url("${HEX_BTN_HOVER}") !important; }
+  html.mm-on.mm-hud-hex .widget-button.window-is-open::before {
+    background: url("${HEX_BTN_OPEN}") center / 100% 100% no-repeat !important;
+  }
+  html.mm-on.mm-hud-hex .widget-button .icon {
+    filter: grayscale(1) sepia(1) hue-rotate(270deg) saturate(3) brightness(1.25) drop-shadow(0 0 3px var(--hx-a));
+    transition: filter .15s, transform .15s;
+  }
+  html.mm-on.mm-hud-hex .widget-button:hover .icon { filter: grayscale(1) sepia(1) hue-rotate(270deg) saturate(2) brightness(1.7) drop-shadow(0 0 5px var(--hx-a)); transform: scale(1.08); }
+  html.mm-on.mm-hud-hex .widget-button.window-is-open .icon { filter: grayscale(1) brightness(2) drop-shadow(0 0 5px #fff); }
+
+  /* ---------- sloty 1–8: czarne pola z neonową obwódką, jeden pasek na środku ---------- */
+  html.mm-on.mm-hud-hex .bottom-panel-of-bottom-positioner .slots .usable-slot,
+  html.mm-on.mm-hud-hex .bottom-panel-of-bottom-positioner .skill-usable-slots .skill-usable-slot {
+    margin-right: 3px; border-radius: 0; background: #0d0416;
+    box-shadow: 0 0 0 1px var(--hx-a), 0 0 7px rgba(255,43,214,.5), inset 0 0 9px rgba(139,44,245,.4);
+    transition: box-shadow .15s;
+  }
+  html.mm-on.mm-hud-hex .bottom-panel-of-bottom-positioner .slots .usable-slot:hover {
+    box-shadow: 0 0 0 2px var(--hx-a2), 0 0 14px var(--hx-a), inset 0 0 10px rgba(255,43,214,.45);
+  }
+  html.mm-on.mm-hud-hex .bottom-panel-of-bottom-positioner .slots .usable-slot:before {
+    color: var(--hx-a2); font-family: var(--hx-font); font-weight: bold; text-shadow: 0 0 4px var(--hx-a), 0 1px 0 #000;
+  }
+  html.mm-on.mm-hud-hex .bottom-panel-of-bottom-positioner .slots::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 2px; pointer-events: none;
+    box-shadow: 0 0 8px var(--hx-a);
+  }
+  html.mm-on.mm-hud-hex .bottom-panel-of-bottom-positioner .slots.left::after  { background: linear-gradient(90deg, transparent, var(--hx-b), var(--hx-a)); }
+  html.mm-on.mm-hud-hex .bottom-panel-of-bottom-positioner .slots.right::after { background: linear-gradient(90deg, var(--hx-a), var(--hx-b), transparent); }
+
+  /* =====================================================================
+     RelogWindow – okno przelogowania gry przypięte do górnego paska
+     ===================================================================== */
+  .relogger-window.mm-rl-docked {
+    --transparent-window-header-height: 0px;
+    position: fixed !important; left: var(--mm-rl-left) !important; top: var(--mm-rl-top) !important;
+    right: auto !important; bottom: auto !important; transform: none !important; margin: 0 !important;
+    width: auto !important; min-width: 0 !important; height: auto !important; max-width: 60vw;
+    z-index: 30 !important; visibility: visible !important; opacity: 1 !important;
+  }
+  /* nagłówek, „X”, przyciski krycia i zwijania – na pasku niepotrzebne */
+  .relogger-window.mm-rl-docked > :not(.content):not(.border-image):not(.mm-rl-toggle) { display: none !important; }
+  .relogger-window.mm-rl-docked > .border-image {
+    margin: 0 !important; border-radius: calc(var(--mm-radius, 6px) * .8);
+    background: color-mix(in srgb, var(--mm-bg, #141416) 88%, transparent) !important;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.8), 0 0 0 2px var(--mm-border, #6b5a3a), 0 4px 12px rgba(0,0,0,.5) !important;
+  }
+  .relogger-window.mm-rl-docked > .content { padding: 0 26px 0 6px !important; margin: 0 !important; max-height: none !important; }
+  .relogger-window.mm-rl-docked .inner-content { margin-top: 0 !important; }
+  /* zwinięte: sam rząd outfitów, na wysokość paska */
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) > .content {
+    height: var(--mm-rl-h); box-sizing: border-box; display: flex; align-items: center; overflow: hidden;
+  }
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__collapse,
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__bottom,
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__header,
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__error { display: none !important; }
+  .relogger-window.mm-rl-docked .relogger__characters { margin-top: 0 !important; }
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__char-group.active { flex-wrap: nowrap; align-items: center; }
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__one-character { margin-top: 0 !important; }
+  .relogger-window.mm-rl-docked .relogger__one-character { transition: transform .12s, filter .12s; }
+  .relogger-window.mm-rl-docked .relogger__one-character:hover { transform: translateY(-1px) scale(1.08); filter: brightness(1.2) drop-shadow(0 0 4px var(--mm-glow, rgba(224,163,58,.5))); }
+  /* rozwinięte: światy i „Wyloguj” pod outfitami (zawsze widoczne, nawet gdy gra miała okno zwinięte) */
+  .relogger-window.mm-rl-docked.mm-rl-open > .content { padding: 4px 26px 8px 8px !important; }
+  .relogger-window.mm-rl-docked.mm-rl-open .relogger__collapse { display: flex !important; }
+  .relogger-window.mm-rl-docked.mm-rl-open .relogger__worlds { min-width: 300px; }
+  .relogger-window.mm-rl-docked .scroll-wrapper .scroll-pane { max-height: 50vh !important; }
+  /* strzałka */
+  .relogger-window.mm-rl-docked > .mm-rl-toggle {
+    position: absolute; right: 3px; top: 4px; width: 18px; height: calc(var(--mm-rl-h) - 8px);
+    display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; z-index: 2;
+    font: bold 12px/1 Arial, sans-serif; color: var(--mm-accent, #e0a33a);
+    border-left: 1px solid var(--mm-border-soft, rgba(224,163,58,.3)); border-radius: 0 4px 4px 0;
+  }
+  .relogger-window.mm-rl-docked > .mm-rl-toggle:hover { color: #fff; background: color-mix(in srgb, var(--mm-accent, #e0a33a) 22%, transparent); }
+
+  /* =====================================================================
+     Nagrody + – okno „Nagrody do odebrania” i ciche sprawdzanie kalendarza
+     ===================================================================== */
+  html.mm-rw-probe .border-window:has(.rewards-calendar),
+  html.mm-rw-probe .border-window:has(.news-panel) { visibility: hidden !important; }
+  .mm-rw-dlg {
+    position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%); z-index: 2147482000;
+    min-width: 340px; max-width: 520px; color: var(--mm-text, #ece7dd); font: 14px/1.4 Arial, sans-serif;
+    background: linear-gradient(180deg, var(--mm-bg-2, #1e1e22), var(--mm-bg, #141416));
+    border-radius: var(--mm-radius, 6px);
+    box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--mm-border, #6b5a3a), 0 12px 40px rgba(0,0,0,.7), 0 0 18px var(--mm-glow, rgba(224,163,58,.35));
+  }
+  .mm-rw-dlg .mm-rw-head {
+    margin: -13px auto 4px; width: max-content; padding: 2px 22px; border-radius: 12px; font-weight: bold; font-size: 13px;
+    border: 1px solid var(--mm-accent, #e0a33a); color: var(--mm-text, #ece7dd);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--mm-accent, #e0a33a) 35%, var(--mm-bg, #141416)), var(--mm-bg, #141416));
+    box-shadow: 0 0 10px var(--mm-glow, rgba(224,163,58,.4));
+  }
+  .mm-rw-dlg .mm-rw-body { padding: 10px 22px 6px; }
+  .mm-rw-dlg .mm-rw-title { text-align: center; margin-bottom: 8px; color: var(--mm-text-dim, #bbb); }
+  .mm-rw-dlg ul { margin: 0; padding-left: 18px; }
+  .mm-rw-dlg li { margin: 3px 0; }
+  .mm-rw-dlg li.mm-rw-empty { list-style: none; margin-left: -18px; text-align: center; color: var(--mm-text-dim, #aaa); }
+  .mm-rw-dlg .mm-rw-btns { display: flex; justify-content: center; gap: 14px; padding: 10px 16px 16px; }
+  .mm-rw-dlg .mm-rw-btns .button { min-width: 130px; }
+
+  /* =====================================================================
+     AoT – okno z informacjami o walce z tytanem / kolosem
+     ===================================================================== */
+  .mm-aot {
+    position: fixed; right: 270px; top: 120px; z-index: 2147481000; width: 220px;
+    color: var(--mm-text, #ece7dd); font: 11px/1.35 Arial, sans-serif;
+    background: color-mix(in srgb, var(--mm-bg, #141416) 92%, transparent);
+    border-radius: var(--mm-radius, 6px);
+    box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--mm-border, #6b5a3a), 0 6px 18px rgba(0,0,0,.6);
+  }
+  .mm-aot-head {
+    padding: 3px 8px; cursor: move; user-select: none; font-weight: bold; letter-spacing: 1px; text-align: center;
+    color: var(--mm-accent, #e0a33a); border-bottom: 1px solid var(--mm-border-soft, rgba(224,163,58,.3));
+    background: linear-gradient(180deg, var(--mm-bg-3, #2a2a2e), var(--mm-bg-2, #1e1e22));
+    border-radius: var(--mm-radius, 6px) var(--mm-radius, 6px) 0 0;
+  }
+  .mm-aot-body { padding: 6px 8px 7px; }
+  .mm-aot-name { font-weight: bold; font-size: 12px; color: #fff; }
+  .mm-aot-sub { color: var(--mm-text-dim, #aaa); margin-bottom: 4px; }
+  .mm-aot-hp { position: relative; height: 12px; border-radius: 3px; background: rgba(0,0,0,.55); overflow: hidden; margin-bottom: 5px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+  .mm-aot-hp > i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #7b1d11, #e0392b); transition: width .3s; }
+  .mm-aot-hp > b { position: relative; display: block; text-align: center; font-size: 10px; line-height: 12px; text-shadow: 0 1px 1px #000; }
+  .mm-aot-row { margin-top: 4px; }
+  .mm-aot-row ul { margin: 2px 0 0; padding-left: 16px; }
+  .mm-aot-team { color: var(--mm-text-dim, #bbb); }
+  .mm-aot-team b, .mm-aot-row > b { color: var(--mm-text, #eee); }
+  .mm-aot-badge { display: inline-block; margin: 1px 2px 1px 0; padding: 0 5px; border-radius: 8px; font-size: 10px;
+    background: color-mix(in srgb, var(--mm-accent, #e0a33a) 25%, transparent); box-shadow: inset 0 0 0 1px var(--mm-border-soft, rgba(224,163,58,.4)); }
+  .mm-aot-dim { color: var(--mm-text-dim, #999); }
+  /* Handel – okienko ogłoszenia */
+  .mm-trade-dlg {
+    position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); z-index: 2147482000; width: 320px; padding: 10px 14px 12px;
+    color: var(--mm-text, #ece7dd); font: 12px/1.4 Arial, sans-serif;
+    background: linear-gradient(180deg, var(--mm-bg-2, #1e1e22), var(--mm-bg, #141416)); border-radius: var(--mm-radius, 6px);
+    box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--mm-border, #6b5a3a), 0 12px 36px rgba(0,0,0,.7);
+  }
+  .mm-trade-head { text-align: center; font-weight: bold; color: var(--mm-accent, #e0a33a); margin-bottom: 8px; }
+  .mm-trade-item { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .mm-trade-item img { width: 32px; height: 32px; image-rendering: pixelated; background: rgba(0,0,0,.4); border-radius: 4px; }
+  .mm-trade-item span { display: block; font-size: 10px; color: var(--mm-text-dim, #aaa); }
+  .mm-trade-stats { max-height: 150px; overflow-y: auto; margin-bottom: 6px; padding: 5px 7px; border-radius: 4px; font-size: 11px;
+    background: rgba(0,0,0,.3); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); color: var(--mm-text, #ddd); }
+  .mm-trade-dlg label { display: flex; flex-direction: column; gap: 2px; margin: 5px 0; color: var(--mm-text-dim, #bbb); }
+  .mm-trade-dlg input { padding: 4px 6px; border-radius: 4px; color: #eee; background: #111; border: 1px solid var(--mm-border-soft, #555); outline: none; }
+  .mm-trade-dlg input:focus { border-color: var(--mm-accent, #e0a33a); }
+  .mm-trade-btns { display: flex; justify-content: center; gap: 10px; margin-top: 8px; }
+  .mm-trade-msg { margin-top: 6px; min-height: 14px; text-align: center; color: var(--mm-text-dim, #bbb); }
+
+  /* Koło losu – okno */
+  .mm-wheel {
+    position: fixed; left: 50%; top: 12%; transform: translateX(-50%); z-index: 2147481500; width: 560px;
+    color: var(--mm-text, #ece7dd); font: 12px/1.35 Arial, sans-serif;
+    background: linear-gradient(180deg, var(--mm-bg-2, #1e1e22), var(--mm-bg, #141416));
+    border-radius: calc(var(--mm-radius, 6px) * 1.5);
+    box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--mm-border, #6b5a3a), 0 12px 36px rgba(0,0,0,.7), 0 0 16px var(--mm-glow, rgba(224,163,58,.3));
+  }
+  .mm-wheel-head {
+    position: relative; padding: 9px 12px; cursor: move; user-select: none; text-align: center;
+    font-weight: bold; letter-spacing: 1.5px; color: var(--mm-accent, #e0a33a); border-bottom: 1px solid var(--mm-border-soft, rgba(224,163,58,.3));
+  }
+  .mm-wheel-x {
+    position: absolute; right: 10px; top: 6px; width: 22px; height: 22px; line-height: 20px; border-radius: 5px; cursor: pointer;
+    color: var(--mm-text, #ddd); box-shadow: inset 0 0 0 1px var(--mm-border-soft, rgba(224,163,58,.4)); letter-spacing: 0;
+  }
+  .mm-wheel-x:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .mm-wheel-body { display: flex; gap: 12px; padding: 10px 12px 12px; }
+  .mm-wheel-left { flex: 0 0 280px; text-align: center; }
+  .mm-wheel-left canvas { display: block; cursor: pointer; filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
+  .mm-wheel-msg { margin: 8px 0 6px; min-height: 18px; color: var(--mm-text-dim, #bbb); }
+  .mm-wheel-msg.win { color: #ffd24a; font-weight: bold; font-size: 15px; text-shadow: 0 0 8px rgba(255,200,60,.6); }
+  .mm-wheel-btns { display: flex; justify-content: center; gap: 8px; }
+  .mm-wheel-spin { min-width: 110px; }
+  .mm-wheel-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .mm-wheel-opts { display: flex; flex-direction: column; gap: 3px; color: var(--mm-text-dim, #bbb); }
+  .mm-wheel-opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+  .mm-wheel-add { display: flex; gap: 5px; }
+  .mm-wheel-add input, .mm-wh-edit {
+    flex: 1; min-width: 0; padding: 3px 6px; border-radius: 4px; color: #eee; background: #111;
+    border: 1px solid var(--mm-border-soft, #555); outline: none;
+  }
+  .mm-wheel-add input:focus, .mm-wh-edit:focus { border-color: var(--mm-accent, #e0a33a); }
+  .mm-wheel-list { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding-right: 2px; }
+  .mm-wh-p { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 5px; cursor: pointer; user-select: none;
+    background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+  .mm-wh-p:hover { box-shadow: inset 0 0 0 1px var(--mm-accent, #e0a33a); }
+  .mm-wh-p.off { opacity: .45; text-decoration: line-through; }
+  .mm-wh-dot { flex: 0 0 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+  .mm-wh-nick { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mm-wh-lvl { color: var(--mm-text-dim, #999); font-size: 10px; }
+  .mm-wh-del { color: #e88; font-weight: bold; padding: 0 3px; border-radius: 3px; }
+  .mm-wh-del:hover { background: rgba(255,80,80,.2); color: #fff; }
+  .mm-wh-empty { color: var(--mm-text-dim, #888); padding: 6px; text-align: center; }
+  .mm-wheel-btns2 { display: flex; gap: 5px; flex-wrap: wrap; }
+  .mm-wheel-hist { font-size: 10px; color: var(--mm-text-dim, #999); }
+
+  /* Podział grup – okno */
+  .mm-split {
+    position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 2147481500; width: 470px;
+    color: var(--mm-text, #ece7dd); font: 12px/1.35 Arial, sans-serif;
+    background: linear-gradient(180deg, var(--mm-bg-2, #1e1e22), var(--mm-bg, #141416));
+    border-radius: calc(var(--mm-radius, 6px) * 1.5);
+    box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--mm-border, #6b5a3a), 0 12px 36px rgba(0,0,0,.7), 0 0 16px var(--mm-glow, rgba(224,163,58,.3));
+  }
+  .mm-split-head {
+    position: relative; padding: 9px 12px; cursor: move; user-select: none; text-align: center;
+    font-weight: bold; letter-spacing: 1.5px; color: var(--mm-accent, #e0a33a);
+    border-bottom: 1px solid var(--mm-border-soft, rgba(224,163,58,.3));
+  }
+  .mm-split-x {
+    position: absolute; right: 10px; top: 6px; width: 22px; height: 22px; line-height: 20px; border-radius: 5px; cursor: pointer;
+    color: var(--mm-text, #ddd); box-shadow: inset 0 0 0 1px var(--mm-border-soft, rgba(224,163,58,.4)); letter-spacing: 0;
+  }
+  .mm-split-x:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .mm-split-body { padding: 10px 12px 10px; }
+  .mm-split-ctl { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--mm-text-dim, #bbb); }
+  .mm-split-ctl select { background: #111; color: #eee; border: 1px solid var(--mm-border-soft, #555); border-radius: 4px; }
+  .mm-split-ctl label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  .mm-split-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .mm-split-groups { display: grid; gap: 8px; }
+  .mm-split-group { padding: 7px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--mm-border-soft, rgba(224,163,58,.3)); background: rgba(0,0,0,.18); }
+  .mm-split-group.mine { box-shadow: inset 0 0 0 1px var(--mm-accent, #e0a33a), 0 0 8px var(--mm-glow, rgba(224,163,58,.3)); }
+  .mm-split-gh { font-weight: bold; margin-bottom: 5px; }
+  .mm-split-gh span { display: block; font-weight: normal; font-size: 10px; color: var(--mm-text-dim, #999); }
+  .mm-split-p {
+    display: flex; align-items: center; gap: 6px; padding: 5px 7px; margin-top: 4px; border-radius: 6px; cursor: pointer;
+    background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+  }
+  .mm-split-p:hover { box-shadow: inset 0 0 0 1px var(--mm-accent, #e0a33a); }
+  .mm-split-p.self { background: color-mix(in srgb, var(--mm-accent, #e0a33a) 16%, transparent); }
+  .mm-split-p.locked .mm-split-nick::after { content: " 📌"; font-size: 9px; }
+  .mm-split-nick { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mm-split-pl { color: var(--mm-text-dim, #aaa); font-size: 11px; white-space: nowrap; }
+  .mm-split-del { color: #e88; font-weight: bold; padding: 0 3px; border-radius: 3px; }
+  .mm-split-del:hover { background: rgba(255,80,80,.2); color: #fff; }
+  .mm-split-empty { color: var(--mm-text-dim, #888); text-align: center; padding: 6px; }
+  .mm-split-msg { margin-top: 8px; color: var(--mm-text-dim, #bbb); min-height: 15px; }
+  .mm-split-hint { margin-top: 2px; font-size: 10px; color: var(--mm-text-dim, #888); }
+
+  /* Kto pierwszy – okno z kolejnością graczy na mapie */
+  .mm-first {
+    position: fixed; right: 270px; top: 400px; z-index: 2147481000; width: 210px;
+    color: var(--mm-text, #ece7dd); font: 11px/1.35 Arial, sans-serif;
+    background: color-mix(in srgb, var(--mm-bg, #141416) 92%, transparent);
+    border-radius: var(--mm-radius, 6px);
+    box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--mm-border, #6b5a3a), 0 6px 18px rgba(0,0,0,.6);
+  }
+  .mm-first-head {
+    padding: 3px 8px; cursor: move; user-select: none; font-weight: bold; text-align: center;
+    color: var(--mm-accent, #e0a33a); border-bottom: 1px solid var(--mm-border-soft, rgba(224,163,58,.3));
+    background: linear-gradient(180deg, var(--mm-bg-3, #2a2a2e), var(--mm-bg-2, #1e1e22));
+    border-radius: var(--mm-radius, 6px) var(--mm-radius, 6px) 0 0;
+  }
+  .mm-first-body { padding: 4px 6px 6px; max-height: 260px; overflow-y: auto; }
+  .mm-first-map { color: var(--mm-text-dim, #aaa); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mm-first-map b { color: var(--mm-accent, #e0a33a); }
+  .mm-first-row { display: flex; align-items: baseline; gap: 5px; padding: 1px 2px; border-radius: 3px; }
+  .mm-first-row:nth-child(2) .mm-first-n { color: #ffc428; }
+  .mm-first-me { background: color-mix(in srgb, var(--mm-accent, #e0a33a) 22%, transparent); font-weight: bold; }
+  .mm-first-n { flex: 0 0 24px; color: var(--mm-text-dim, #aaa); font-weight: bold; }
+  .mm-first-nick { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mm-first-nick i { font-style: normal; color: var(--mm-text-dim, #999); font-size: 10px; }
+  .mm-first-at { color: var(--mm-text-dim, #999); font-size: 10px; white-space: nowrap; }
+  .mm-aot-warn { color: #ffb36b; }
+  .mm-aot-good { color: #7ee08a; }
+  .mm-aot-good b { color: #b6f5bd; }
+  .mm-aot-badge b { color: #fff; }
+  .mm-aot-warn b { color: #ffd2a6; }
+
   /* ktoś nie lubi animacji (ustawienie systemu) – wyłączamy skaner, glitch i drgania */
   @media (prefers-reduced-motion: reduce) {
     html.mm-hud-cyber .mm-hud, html.mm-hud-cyber .mm-hud *, html.mm-hud-cyber .mm-hud::after,
@@ -1443,7 +1870,23 @@
   .mm-settings .mm-hint { margin-top: 8px; text-align: center; color: var(--mm-text-dim, #999); font-size: 11px; }
 
   /* zakładki okna ustawień */
-  .mm-settings .mm-tabs { display: flex; gap: 3px; margin-bottom: 8px; }
+  .mm-settings .mm-tabs { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 8px; }
+  .mm-settings .mm-frame-sheet { display: block; margin: 6px auto 2px; image-rendering: pixelated; width: 192px; height: 224px;
+    background: repeating-conic-gradient(#2a2a2e 0 25%, #1c1c20 0 50%) 0 0 / 16px 16px; box-shadow: 0 0 0 1px var(--mm-border-soft); }
+  .mm-settings .mm-frame-legend { display: flex; justify-content: center; gap: 0; font-size: 9px; color: var(--mm-text-dim); }
+  .mm-settings .mm-frame-legend span { width: 32px; text-align: center; }
+
+  /* ========== Ramki przedmiotów (arkusz generowany kodem, ten sam układ co item_frames.png gry) ========== */
+  html.mm-frames .item .highlight.h-exist,
+  html.mm-frames .item .icon.h-exist,
+  html.mm-frames .bottomItem .highlight.h-exist,
+  html.mm-frames .bottomItem .icon.h-exist {
+    background-image: var(--mm-frames) !important;
+  }
+  /* efekty ramek (pulsowanie, błysk, iskry…) – osobny <style id="mm-frame-fx"> budowany w applyFrames() */
+  .mm-settings .mm-frame-live { display: flex; justify-content: center; gap: 6px; margin: 8px 0 2px; }
+  .mm-settings .mm-frame-live .item { position: relative; width: 32px; height: 32px; border-radius: 3px;
+    background: radial-gradient(circle at 50% 40%, #3a3a42, #1b1b20); box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
   .mm-settings .mm-tab {
     flex: 1 1 auto; padding: 5px 4px; text-align: center; cursor: pointer; font-weight: bold; font-size: 11px; white-space: nowrap;
     border-radius: calc(var(--mm-radius) * .6) calc(var(--mm-radius) * .6) 0 0;
@@ -1465,6 +1908,11 @@
   }
   .mm-settings input[type="text"]:focus, .mm-settings .mm-num:focus, .mm-select:focus { outline: none; border-color: var(--mm-accent); }
   .mm-settings .mm-num { width: 56px; }
+  .mm-settings .mm-sub { padding-left: 18px; }
+  .mm-settings .mm-inl { display: flex; align-items: center; gap: 6px; padding: 3px 4px; }
+  .mm-settings .mm-inl .c-checkbox { padding: 0; }
+  .mm-settings .mm-inl .mm-num { width: 44px; padding: 2px 4px; }
+  .mm-settings .mm-party-status { min-height: 14px; }
   .mm-select { max-width: 160px; }
   .mm-select option { background: #111; color: #eee; }
   .mm-settings .mm-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin: 0 4px; }
@@ -1529,6 +1977,279 @@
     (document.head || document.documentElement).appendChild(el);
   }
 
+  /* ---------- Ramki przedmiotów rysowane kodem ----------
+     Arkusz 192×224 w tym samym układzie co item_frames.png gry (i szablon .psd):
+     kolumny = rzadkość (pospolity, unikalny, heroiczny, ulepszony, legendarny, artefakt),
+     rzędy = ulepszenie (brak, 0, +1 … +5), pole 32×32. Gra sama przesuwa arkusz na właściwe pole. */
+  const FRAME_RARITY = [
+    ['Pospolity', '#b9b9b9', 't-norm'], ['Unikalny', '#f2d64b', 't-uniupg'], ['Heroiczny', '#38b8eb', 't-her'],
+    ['Ulepszony', '#ff59af', 't-upgraded'], ['Legendarny', '#ff8400', 't-leg'], ['Artefakt', '#e14046', 't-art'],
+  ];
+  const FRAME_STYLES = [
+    ['auto', 'Pod układ HUD'], ['game', 'Z gry (bez zmian)'],
+    ['noble', 'Szlachetne (Karta postaci)'], ['terminal', 'Terminal (Cyberpunk)'],
+    ['moon', 'Księżycowe (Zmierzch)'], ['block', 'Blokowe (Pikselowy)'], ['hex', 'Neonowe ścięte (Pinkviolet)'],
+    ['neon', 'Neon'], ['corners', 'Narożniki'],
+  ];
+  const FRAME_FX = [
+    ['auto', 'Pod układ HUD'], ['none', 'Brak'], ['pulse', 'Pulsowanie'], ['breath', 'Oddech poświaty'],
+    ['shine', 'Błysk'], ['sparkle', 'Iskrzenie'], ['orbit', 'Krążąca iskra'], ['flicker', 'Migotanie'],
+    ['rainbow', 'Tęcza'],
+  ];
+  const FRAME_FX_SCOPE = [['leg', 'Legendy i artefakty'], ['her', 'Od heroików w górę'], ['all', 'Wszystkie']];
+  // „Pod układ HUD”: każdy układ ma swoje ramki i swój efekt
+  const FRAME_FOR_LAYOUT = { classic: 'game', card: 'noble', cyber: 'terminal', dusk: 'moon', pixel: 'block', hex: 'hex' };
+  const FRAME_FX_FOR_LAYOUT = { classic: 'pulse', card: 'shine', cyber: 'flicker', dusk: 'sparkle', pixel: 'pulse', hex: 'breath' };
+  const frameStyleNow = () => (settings.frameStyle === 'auto' ? (FRAME_FOR_LAYOUT[settings.hudLayout] || 'game') : settings.frameStyle);
+  const frameFxNow = () => (settings.frameFx === 'auto' ? (FRAME_FX_FOR_LAYOUT[settings.hudLayout] || 'pulse') : settings.frameFx);
+
+  const frameDraw = (() => {
+    const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+    const col = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
+    const shade = (hex, f) => { // f > 0 rozjaśnia, f < 0 przyciemnia
+      const c = rgb(hex).map((v) => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)));
+      return `rgb(${c[0]},${c[1]},${c[2]})`;
+    };
+    const P = (g, x, y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    const H = (g, x, y, w, c) => P(g, x, y, c, w, 1);
+    const V = (g, x, y, h, c) => P(g, x, y, c, 1, h);
+    const star4 = (g, x, y, c, big) => { // gwiazdka „+” 3×3 albo 5×5
+      P(g, x, y, '#fff');
+      P(g, x - 1, y, c); P(g, x + 1, y, c); P(g, x, y - 1, c); P(g, x, y + 1, c);
+      if (big) { P(g, x - 2, y, col('#ffffff', 0.5)); P(g, x + 2, y, col('#ffffff', 0.5)); P(g, x, y - 2, col('#ffffff', 0.5)); P(g, x, y + 2, col('#ffffff', 0.5)); }
+    };
+
+    return {
+      /* Karta postaci – szlachetna, podwójna ramka z zaokrąglonymi rogami i klejnotami w narożnikach */
+      noble(g, hex, lvl) {
+        g.globalAlpha = lvl < 0 ? 0.7 : 1;
+        const dark = shade(hex, -0.6), light = shade(hex, 0.55), mid = shade(hex, -0.25);
+        // zewnętrzny ciemny obrys z zaokrąglonymi rogami
+        H(g, 2, 0, 28, dark); H(g, 2, 31, 28, dark); V(g, 0, 2, 28, dark); V(g, 31, 2, 28, dark);
+        P(g, 1, 1, dark); P(g, 30, 1, dark); P(g, 1, 30, dark); P(g, 30, 30, dark);
+        // główna linia w kolorze rzadkości
+        H(g, 2, 1, 28, hex); H(g, 2, 30, 28, hex); V(g, 1, 2, 28, hex); V(g, 30, 2, 28, hex);
+        // wewnętrzne światło (góra/lewo) i cień (dół/prawo)
+        H(g, 3, 2, 26, col(light, 0.75)); V(g, 2, 3, 26, col(light, 0.75));
+        H(g, 3, 29, 26, mid); V(g, 29, 3, 26, mid);
+        // narożne klejnoty – zapalają się z każdym ulepszeniem (+1…+4), przy +5 świecą na biało
+        const corners = [[4, 4], [27, 4], [27, 27], [4, 27]];
+        corners.forEach(([x, y], i) => {
+          const on = lvl >= i + 1;
+          P(g, x - 1, y, dark); P(g, x + 1, y, dark); P(g, x, y - 1, dark); P(g, x, y + 1, dark);
+          P(g, x, y, on ? (lvl >= 5 ? '#ffffff' : light) : mid);
+        });
+        // ozdobny środek górnej krawędzi
+        P(g, 15, 0, light, 2, 1); P(g, 14, 1, light, 4, 1);
+        g.globalAlpha = 1;
+      },
+
+      /* Cyberpunk – terminal: ścięte rogi, wcięcia na danych, linie skanera, pasek ulepszenia */
+      terminal(g, hex, lvl) {
+        const a = lvl < 0 ? 0.6 : 1, acc = shade(hex, 0.55);
+        g.globalAlpha = a;
+        // obrys ze ściętym lewym górnym i prawym dolnym rogiem
+        H(g, 5, 0, 27, hex); V(g, 31, 0, 26, hex); H(g, 0, 31, 27, hex); V(g, 0, 5, 27, hex);
+        for (let i = 0; i < 5; i++) { P(g, 4 - i, i + 1, hex); P(g, 27 + i, 30 - i, hex); }
+        // druga, przerywana linia w środku (góra i lewo)
+        for (let x = 6; x < 29; x += 3) P(g, x, 2, col(acc, 0.6), 2, 1);
+        for (let y = 7; y < 29; y += 3) P(g, 2, y, col(acc, 0.6), 1, 2);
+        // „wcięcia” na danych po bokach
+        P(g, 29, 8, acc, 2, 5); P(g, 1, 19, acc, 2, 5);
+        // linie skanera przy górze
+        for (let y = 3; y < 9; y += 2) H(g, 4, y, 24, col(hex, 0.1));
+        // znacznik w rogu
+        P(g, 1, 1, acc, 2, 2);
+        g.globalAlpha = 1;
+        // pasek ulepszenia: 5 segmentów na dole
+        if (lvl >= 0) {
+          for (let i = 0; i < 5; i++) {
+            const on = i < lvl;
+            P(g, 6 + i * 4, 28, '#000', 4, 3);
+            P(g, 7 + i * 4, 29, on ? acc : col(hex, 0.25), 3, 1);
+          }
+        }
+      },
+
+      /* Zmierzch – księżycowa: zaokrąglona, świecąca ramka (kolor rzadkości -> fiolet), sierp księżyca i gwiazdy */
+      moon(g, hex, lvl) {
+        const a = lvl < 0 ? 0.6 : 1;
+        g.globalAlpha = a;
+        // miękka poświata od krawędzi
+        const glow = g.createRadialGradient(16, 16, 10, 16, 16, 23);
+        glow.addColorStop(0, col(hex, 0)); glow.addColorStop(1, col(hex, 0.38));
+        g.fillStyle = glow; g.fillRect(0, 0, 32, 32);
+        // zaokrąglona ramka z gradientem rzadkość -> fiolet zmierzchu
+        const grd = g.createLinearGradient(0, 0, 0, 32);
+        grd.addColorStop(0, shade(hex, 0.3)); grd.addColorStop(1, '#a855f7');
+        g.strokeStyle = grd; g.lineWidth = 1.5;
+        g.beginPath();
+        if (g.roundRect) g.roundRect(1, 1, 30, 30, 6); else g.rect(1, 1, 30, 30);
+        g.stroke();
+        // sierp księżyca w prawym górnym rogu
+        g.save();
+        g.shadowColor = shade(hex, 0.5); g.shadowBlur = lvl >= 5 ? 6 : 2;
+        g.fillStyle = shade(hex, 0.7);
+        g.beginPath(); g.arc(25, 7, 4, 0, Math.PI * 2); g.fill();
+        g.globalCompositeOperation = 'destination-out';
+        g.beginPath(); g.arc(27, 5.5, 3.6, 0, Math.PI * 2); g.fill();
+        g.restore();
+        g.globalAlpha = 1;
+        // gwiazdy za ulepszenia – łukiem w lewym dolnym rogu
+        const pts = [[4, 26], [8, 28], [4, 21], [12, 28], [4, 16]];
+        for (let i = 0; i < Math.max(0, lvl); i++) star4(g, pts[i][0], pts[i][1], col('#e9d5ff', 0.9), lvl >= 5);
+      },
+
+      /* Pikselowy – blokowa: gruba wypukła ramka z nitami w rogach i pikselowymi gwiazdkami */
+      block(g, hex, lvl) {
+        g.globalAlpha = lvl < 0 ? 0.75 : 1;
+        P(g, 0, 0, '#000', 32, 1); P(g, 0, 31, '#000', 32, 1); P(g, 0, 0, '#000', 1, 32); P(g, 31, 0, '#000', 1, 32);
+        P(g, 1, 1, shade(hex, 0.45), 30, 2); P(g, 1, 1, shade(hex, 0.45), 2, 30);     // jasna krawędź
+        P(g, 1, 29, shade(hex, -0.5), 30, 2); P(g, 29, 1, shade(hex, -0.5), 2, 30);   // ciemna krawędź
+        P(g, 3, 3, '#000', 26, 1); P(g, 3, 28, '#000', 26, 1); P(g, 3, 3, '#000', 1, 26); P(g, 28, 3, '#000', 1, 26);
+        // nity w rogach
+        for (const [x, y] of [[1, 1], [29, 1], [1, 29], [29, 29]]) { P(g, x, y, shade(hex, -0.7), 2, 2); P(g, x, y, shade(hex, 0.75)); }
+        g.globalAlpha = 1;
+        // pikselowe gwiazdki ulepszeń w prawym dolnym rogu, od prawej
+        for (let i = 0; i < Math.max(0, lvl); i++) {
+          const x = 25 - i * 5, y = 24;
+          P(g, x - 1, y - 2, '#000', 3, 5); P(g, x - 2, y - 1, '#000', 5, 3);
+          P(g, x, y - 1, '#fff', 1, 3); P(g, x - 1, y, '#fff', 3, 1); P(g, x, y, shade(hex, 0.3));
+        }
+      },
+
+      /* Pinkviolet – neonowa ramka ze ściętymi rogami, fioletowa poświata do środka, sześciokąt w rogu */
+      hex(g, hex, lvl) {
+        const a = lvl < 0 ? 0.6 : 1, c = 4;
+        g.globalAlpha = a;
+        // poświata do środka: kolor rzadkości przechodzący w fiolet
+        const glow = g.createLinearGradient(0, 0, 0, 32);
+        glow.addColorStop(0, col(hex, 0.22)); glow.addColorStop(1, 'rgba(139,44,245,.3)');
+        g.fillStyle = glow;
+        g.beginPath();
+        g.moveTo(c, 0); g.lineTo(32 - c, 0); g.lineTo(32, c); g.lineTo(32, 32 - c); g.lineTo(32 - c, 32); g.lineTo(c, 32); g.lineTo(0, 32 - c); g.lineTo(0, c); g.closePath();
+        g.fill();
+        g.globalCompositeOperation = 'destination-out'; // środek pusty – poświata tylko przy krawędziach
+        g.fillStyle = '#000'; g.fillRect(4, 4, 24, 24);
+        g.globalCompositeOperation = 'source-over';
+        // ramka ze ściętymi wszystkimi rogami
+        const oct = (i, style) => {
+          g.beginPath();
+          g.moveTo(c + i, 0.5 + i); g.lineTo(32 - c - i, 0.5 + i); g.lineTo(31.5 - i, c + i); g.lineTo(31.5 - i, 32 - c - i);
+          g.lineTo(32 - c - i, 31.5 - i); g.lineTo(c + i, 31.5 - i); g.lineTo(0.5 + i, 32 - c - i); g.lineTo(0.5 + i, c + i); g.closePath();
+          g.strokeStyle = style; g.lineWidth = 1; g.stroke();
+        };
+        oct(0, hex); oct(1, col(shade(hex, 0.5), 0.55)); oct(2, 'rgba(255,43,214,.22)');
+        // sześciokąt w lewym górnym rogu
+        g.beginPath();
+        [[5, 2], [8, 3.5], [8, 6.5], [5, 8], [2, 6.5], [2, 3.5]].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+        g.closePath(); g.fillStyle = '#12061f'; g.fill(); g.strokeStyle = shade(hex, 0.4); g.stroke();
+        g.globalAlpha = 1;
+        // ulepszenia: małe sześciokąty w prawym dolnym rogu (zapalone = poziom)
+        if (lvl >= 0) {
+          for (let i = 0; i < 5; i++) {
+            const x = 27 - i * 4, y = 27;
+            g.beginPath();
+            [[x, y - 2], [x + 1.7, y - 1], [x + 1.7, y + 1], [x, y + 2], [x - 1.7, y + 1], [x - 1.7, y - 1]].forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py)));
+            g.closePath();
+            g.fillStyle = i < lvl ? (lvl >= 5 ? '#ffffff' : '#ff8ae9') : 'rgba(255,43,214,.18)'; g.fill();
+          }
+        }
+      },
+
+      /* Neon – świecąca rurka z jasnym rdzeniem */
+      neon(g, hex, lvl) {
+        const a = lvl < 0 ? 0.55 : 1, boost = Math.max(0, lvl) * 0.05;
+        [0.35, 1, 0.45 + boost, 0.2 + boost, 0.08 + boost].forEach((k, i) => {
+          g.strokeStyle = col(hex, k * a); g.lineWidth = 1; g.strokeRect(i + 0.5, i + 0.5, 31 - 2 * i, 31 - 2 * i);
+        });
+        g.strokeStyle = col('#ffffff', 0.55 * a); g.strokeRect(1.5, 1.5, 29, 29); // jasny rdzeń rurki
+        for (let i = 0; i < Math.max(0, lvl); i++) P(g, 13 + i * 2 - Math.max(0, lvl - 1), 29, '#fff');
+      },
+
+      /* Narożniki – same rogi, dłuższe z każdym ulepszeniem */
+      corners(g, hex, lvl) {
+        const a = lvl < 0 ? 0.6 : 1, L = 6 + Math.max(0, lvl) * 1.8;
+        g.strokeStyle = col(hex, 0.18 * a); g.lineWidth = 1; g.strokeRect(0.5, 0.5, 31, 31);
+        g.fillStyle = col(hex, a);
+        for (const [x, y, sx, sy] of [[0, 0, 1, 1], [32, 0, -1, 1], [0, 32, 1, -1], [32, 32, -1, -1]]) {
+          g.fillRect(sx > 0 ? x : x - L, sy > 0 ? y : y - 2, L, 2);
+          g.fillRect(sx > 0 ? x : x - 2, sy > 0 ? y : y - L, 2, L);
+        }
+        if (lvl >= 5) { g.fillStyle = '#fff'; for (const [x, y] of [[0, 0], [30, 0], [0, 30], [30, 30]]) g.fillRect(x, y, 2, 2); }
+      },
+    };
+  })();
+
+  const frameSheetCache = {};
+  function frameSheet(style) {
+    if (frameSheetCache[style]) return frameSheetCache[style];
+    const draw = frameDraw[style];
+    if (!draw) return '';
+    const c = document.createElement('canvas'); c.width = 192; c.height = 224;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    FRAME_RARITY.forEach(([, hex], colI) => {
+      for (let row = 0; row < 7; row++) {
+        g.save(); g.translate(colI * 32, row * 32);
+        g.beginPath(); g.rect(0, 0, 32, 32); g.clip();
+        draw(g, hex, row - 1); // rząd 0 = brak ulepszenia (-1), rząd 1 = ulepszenie 0, dalej +1…+5
+        g.restore();
+      }
+    });
+    frameSheetCache[style] = c.toDataURL('image/png');
+    return frameSheetCache[style];
+  }
+
+  /* Efekty ramek – CSS budowany pod wybrany efekt i zakres (osobny <style>). */
+  function frameFxCss(fx, scope) {
+    const classes = { leg: ['.t-leg', '.t-art'], her: ['.t-her', '.t-upgraded', '.t-leg', '.t-art'], all: [''] }[scope] || ['.t-leg', '.t-art'];
+    const S = (suffix = '') => classes.map((t) => `:is(.item, .bottomItem) .highlight.h-exist${t}${suffix}`).join(',\n');
+    const colors = FRAME_RARITY.map(([, hex, cls]) => `:is(.item, .bottomItem) .highlight.h-exist.${cls} { --fr-c: ${hex}; }`).join('\n');
+    const over = `content: ""; position: absolute; pointer-events: none;`;
+    const body = {
+      pulse: `${S()} { animation: mmfr-pulse 1.8s ease-in-out infinite; }
+        @keyframes mmfr-pulse { 50% { filter: brightness(1.5) drop-shadow(0 0 3px var(--fr-c)); } }`,
+      breath: `${S()} { animation: mmfr-breath 2.6s ease-in-out infinite; }
+        @keyframes mmfr-breath { 0%, 100% { filter: drop-shadow(0 0 0 var(--fr-c)); } 50% { filter: drop-shadow(0 0 4px var(--fr-c)) drop-shadow(0 0 2px var(--fr-c)); } }`,
+      shine: `${S('::after')} { ${over} inset: 0; mix-blend-mode: screen;
+          background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.65) 50%, transparent 62%) no-repeat; background-size: 300% 100%;
+          animation: mmfr-shine 3s ease-in-out infinite; }
+        @keyframes mmfr-shine { 0% { background-position: 140% 0; } 55%, 100% { background-position: -40% 0; } }`,
+      sparkle: `${S('::after')} { ${over} inset: 0;
+          background: radial-gradient(circle at 22% 20%, #fff 0 1px, transparent 2px), radial-gradient(circle at 80% 72%, var(--fr-c) 0 1.2px, transparent 2.2px),
+            radial-gradient(circle at 72% 16%, #fff 0 .8px, transparent 1.6px);
+          animation: mmfr-sparkle 2.4s steps(1) infinite; }
+        @keyframes mmfr-sparkle { 0% { opacity: 0; } 8% { opacity: 1; } 18% { opacity: .35; } 30% { opacity: 1; transform: rotate(90deg); }
+          44% { opacity: 0; } 58% { opacity: 1; transform: rotate(180deg); } 72% { opacity: .4; } 84% { opacity: 1; transform: rotate(270deg); } 100% { opacity: 0; } }`,
+      orbit: `${S('::after')} { ${over} width: 5px; height: 5px; margin: -2px 0 0 -2px; border-radius: 50%;
+          background: radial-gradient(circle, #fff 0 1px, var(--fr-c) 1.5px, transparent 3px); box-shadow: 0 0 4px var(--fr-c);
+          animation: mmfr-orbit 2.4s linear infinite; }
+        @keyframes mmfr-orbit { 0%, 100% { left: 1px; top: 1px; } 25% { left: 31px; top: 1px; } 50% { left: 31px; top: 31px; } 75% { left: 1px; top: 31px; } }`,
+      flicker: `${S()} { animation: mmfr-flicker 2.3s steps(1) infinite; }
+        @keyframes mmfr-flicker { 0%, 100% { opacity: 1; filter: none; } 6% { opacity: .45; } 8% { opacity: 1; filter: brightness(1.6) drop-shadow(0 0 2px var(--fr-c)); }
+          10% { opacity: .7; filter: none; } 12% { opacity: 1; } 55% { opacity: 1; } 57% { opacity: .5; transform: translateX(1px); } 59% { opacity: 1; transform: none; } }`,
+      rainbow: `${S()} { animation: mmfr-rainbow 4s linear infinite; }
+        @keyframes mmfr-rainbow { from { filter: hue-rotate(0deg) brightness(1.15); } to { filter: hue-rotate(360deg) brightness(1.15); } }`,
+    }[fx];
+    if (!body) return '';
+    // animacje tylko gdy system ich nie wyłącza
+    return `${colors}\n@media (prefers-reduced-motion: no-preference) {\n${body}\n}`;
+  }
+
+  function applyFrames(root) {
+    const style = frameStyleNow();
+    const on = style !== 'game' && !!frameDraw[style];
+    root.classList.toggle('mm-frames', on);
+    if (on) root.style.setProperty('--mm-frames', `url("${frameSheet(style)}")`);
+    else root.style.removeProperty('--mm-frames');
+    // efekt ramek
+    let st = document.getElementById('mm-frame-fx');
+    if (!st) { st = document.createElement('style'); st.id = 'mm-frame-fx'; (document.head || document.documentElement).appendChild(st); }
+    const css = frameFxCss(frameFxNow(), settings.frameFxScope);
+    if (st.textContent !== css) st.textContent = css;
+  }
+
   function applySettings() {
     const root = document.documentElement;
     root.style.setProperty('--mm-accent', settings.accent);
@@ -1545,12 +2266,14 @@
     root.classList.toggle('mm-hud-cyber', settings.hudLayout === 'cyber');
     root.classList.toggle('mm-hud-dusk', settings.hudLayout === 'dusk');
     root.classList.toggle('mm-hud-pixel', settings.hudLayout === 'pixel');
+    root.classList.toggle('mm-hud-hex', settings.hudLayout === 'hex');
     const panel = PANEL_LAYOUTS.includes(settings.hudLayout);
     const merged = settings.hudSlots === 'auto' ? MERGED_SLOT_LAYOUTS.includes(settings.hudLayout) : settings.hudSlots === 'merged';
     root.classList.toggle('mm-slots-merged', panel && merged);
     root.classList.toggle('mm-hud-bottom', panel && settings.hudPos === 'bottom');
     root.classList.toggle('mm-portrait-show', panel && settings.hudPortrait === 'show');
     root.classList.toggle('mm-portrait-hide', panel && settings.hudPortrait === 'hide');
+    applyFrames(root);
     hud.sync();
   }
 
@@ -1870,6 +2593,55 @@
       prefix: 'Klepię: ',
       collapsed: false,
       selected: {},        // ostatnio kliknięty przedmiot dla tytana
+    },
+    relog: {
+      enabled: true,       // przypinaj okno przelogowania gry do górnego paska (same outfity + strzałka)
+    },
+    trade: {
+      enabled: true,       // Alt + klik na przedmiocie -> ogłoszenie na Discordzie
+      webhook: '',         // webhook kanału handlu
+      nick: '',            // podpis (puste = nick postaci)
+    },
+    wheel: {
+      includeMe: true,     // Ty też bierzesz udział w losowaniu
+      onlyFriends: false,  // tylko klan, przyjaciele i sojusznicy klanu
+      removeWinner: false, // po losowaniu zwycięzca wypada z koła (losowanie kolejnych miejsc)
+      manual: [],          // osoby dopisane ręcznie (zostają też po F5)
+      pos: null,
+    },
+    split: {
+      groups: 2,           // na ile grup dzielić (2–4)
+      onlyFriends: false,  // tylko klan, przyjaciele i sojusznicy klanu
+      lvlMin: 1, lvlMax: 500,
+      pos: null,           // zapamiętane położenie okna { x, y }
+    },
+    first: {
+      window: true,        // okno „Kto pierwszy” z kolejnością graczy na mapie
+      labels: true,        // numer kolejności nad graczami na mapie
+      onlyOthers: true,    // okno tylko gdy na mapie są inni gracze
+      pos: null,           // zapamiętane położenie okna { x, y }
+    },
+    aot: {
+      enabled: true,       // okno AoT z informacjami o walce z tytanem / kolosem
+      onlyBattle: true,    // „Pokaż w walce”: okno widać tylko w trakcie walki
+      pos: null,           // zapamiętane położenie okna { x, y }
+      skills: {},          // poznane umiejętności: id -> { name, effects: [{ key, dur }] } (czasy trwania)
+    },
+    rewards: {
+      onLogin: true,       // po wejściu do gry sprawdź nagrody i pokaż okno, jeśli coś czeka
+      newsFreeFirst: true, // w oknie Aktualności darmowe pakiety na początku listy
+    },
+    party: {
+      afterBattle: false,  // rozwiązuj grupę po zakończeniu walki (tylko dowódca)
+      foes: { normal: true, e1: true, e2: true, e3: true, heros: true, titan: true, colossus: true, player: true, players: true },
+      timerOn: false,      // rozwiązuj grupę po N minutach od jej powstania
+      timerMin: 1,
+      limitOn: false,      // klawisz V: nie więcej niż N osób w grupie
+      limit: 2,
+      rangeOn: false,      // klawisz V: tylko gracze z przedziału poziomów
+      lvlMin: 1,
+      lvlMax: 300,
+      invClan: true, invFriends: true, invAllies: true, // kogo zaprasza V (z całej mapy)
     },
     aura: {
       enabled: true,       // rysowanie efektów (swojego i innych graczy)
@@ -2805,10 +3577,1859 @@
     };
   })();
 
+  /* ---------- 5. GRUPA: rozwiązywanie po walce / po czasie, zapraszanie klawiszem V ---------- */
+
+  const PARTY_FOES = [
+    ['normal', 'Po walce ze zwykłym potworem'], ['e1', 'Po walce z elitą'], ['e2', 'Po walce z elitą II'],
+    ['e3', 'Po walce z elitą III'], ['heros', 'Po walce z herosem'], ['titan', 'Po walce z tytanem'],
+    ['colossus', 'Po walce z kolosem'], ['player', 'Po walce z graczem'], ['players', 'Po walce z grupą graczy'],
+  ];
+  const PARTY_FOE_NAMES = { normal: 'zwykłym potworem', e1: 'elitą', e2: 'elitą II', e3: 'elitą III', heros: 'herosem', titan: 'tytanem', colossus: 'kolosem', player: 'graczem', players: 'grupą graczy' };
+
+  const partyAddon = (() => {
+    const cfg = () => addons.party;
+    let status = '';
+    let partySince = 0;        // kiedy zobaczyliśmy grupę (do „rozwiąż po N min”)
+    let lastFoe = null;        // rodzaj przeciwnika z trwającej walki
+    let wasBattle = false;
+    let pending = null;        // rozwiązanie czekające na wybranie łupu
+    let inviting = false;
+
+    const E = () => W.Engine;
+    // polecenie do serwera gry – ta sama funkcja, której używa gra (window._g)
+    const send = (cmd) => { if (typeof W._g === 'function') { W._g(cmd); return true; } return false; };
+    const visible = (el) => !!(el && el.offsetWidth > 0 && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden');
+    const idOf = (v) => (v == null ? null : String(typeof v === 'object' ? (v.id != null ? v.id : (v.d && v.d.id)) : v));
+
+    function party() { const e = E(); return (e && e.party) || null; }
+    // Engine.party.getMembers() zwraca Map: id -> { id, nick, leader, hp, accountId } (wg kodu Lootloga)
+    function members() {
+      const P = party(); if (!P) return [];
+      try {
+        const m = typeof P.getMembers === 'function' ? P.getMembers() : (P.members || (P.d && P.d.members));
+        if (!m) return [];
+        const list = typeof m.values === 'function' && !Array.isArray(m) ? Array.from(m.values()) : Object.values(m);
+        return list.filter(Boolean);
+      } catch (e) { return []; }
+    }
+    function leaderId() {
+      const P = party(); if (!P) return null;
+      try {
+        for (const f of ['getLeaderId', 'getLeader', 'getCommanderId']) if (typeof P[f] === 'function') { const v = idOf(P[f]()); if (v) return v; }
+        for (const v of [P.leaderId, P.leader, P.commander, P.d && P.d.leader, P.d && P.d.leaderId, P.d && P.d.commander]) { const x = idOf(v); if (x) return x; }
+        for (const m of members()) { const d = m.d || m; if (d.commander || d.leader || d.isLeader) return idOf(d); }
+      } catch (e) { /* nieznany układ danych grupy */ }
+      return null;
+    }
+    const amLeader = () => { const id = leaderId(), h = heroData(); return !!(id && h && String(h.id) === id); };
+
+    // Rodzaj przeciwnika z danych walki. Wg kodu Lootloga: potwory mają klucz zaczynający się od „-”,
+    // każdy wojownik ma pole team (drużyna), a ranga potwora to pole wt:
+    // >99 tytan, 90–99 kolos, 80–89 heros, 30–79 elita III, 20–29 elita II, 10–19 elita, reszta zwykły.
+    function foeKind() {
+      try {
+        const B = E().battle, list = B && B.warriorsList;
+        if (!list) return null;
+        const entries = Object.entries(list).map(([k, w]) => [String(k), w && (w.d || w)]).filter(([, w]) => w);
+        const h = heroData();
+        const mine = entries.find(([k, w]) => h && (k === String(h.id) || String(w.originalId != null ? w.originalId : w.id) === String(h.id)));
+        const myTeam = B.myteam != null ? +B.myteam : (mine ? +mine[1].team : null);
+        const isNpc = (k, w) => k.startsWith('-') || +w.id < 0;
+        const enemies = entries.filter(([k, w]) => (myTeam != null && w.team != null ? +w.team !== myTeam : isNpc(k, w)));
+        if (!enemies.length) return null;
+        const players = enemies.filter(([k, w]) => !isNpc(k, w));
+        if (players.length) return players.length > 1 ? 'players' : 'player';
+        const wt = Math.max(...enemies.map(([, w]) => +w.wt || 0));
+        if (wt > 99) return 'titan';
+        if (wt > 89) return 'colossus';
+        if (wt > 79) return 'heros';
+        if (wt > 29) return 'e3';
+        if (wt > 19) return 'e2';
+        if (wt > 9) return 'e1';
+        return 'normal';
+      } catch (e) { return null; }
+    }
+    function battleOn() {
+      try { const B = E().battle; if (B && (B.show === true || B.isShow === true)) return true; } catch (e) { /* ignore */ }
+      return visible(document.querySelector('.battle-window')) || visible(document.querySelector('.interface-layer .battle-controller'));
+    }
+    const lootOpen = () => [...document.querySelectorAll('.loot-window')].some(visible);
+
+    function disband(why) {
+      if (!party()) return;
+      if (!amLeader()) { status = 'Nie rozwiązuję – nie jesteś dowódcą (albo gra nie podała dowódcy).'; return; }
+      if (send('party&a=disband')) { status = 'Rozwiązano grupę ' + why + '.'; gameMsg('Dyktator manager: rozwiązuję grupę ' + why + '.'); partySince = 0; }
+      else status = 'Nie znalazłem polecenia gry do rozwiązania grupy.';
+    }
+
+    function tick() {
+      const c = cfg(), now = Date.now();
+      // czas istnienia grupy
+      if (party() && members().length > 1) { if (!partySince) partySince = now; } else partySince = 0;
+      if (c.timerOn && partySince && now - partySince >= Math.max(1, +c.timerMin || 1) * 60000) disband(`po ${c.timerMin} min`);
+      // walka: zapamiętujemy przeciwnika, po zamknięciu okna walki – rozwiązujemy (po łupie)
+      const on = battleOn();
+      if (on) { const k = foeKind(); if (k) lastFoe = k; }
+      if (wasBattle && !on) {
+        if (c.afterBattle && lastFoe && c.foes[lastFoe]) pending = { why: 'po walce z ' + PARTY_FOE_NAMES[lastFoe], at: now };
+        lastFoe = null;
+      }
+      wasBattle = on;
+      if (pending && !lootOpen() && now - pending.at > 600) { const p = pending; pending = null; disband(p.why); }
+      if (pending && now - pending.at > 120000) pending = null; // łup wisi za długo – odpuszczamy
+    }
+
+    // relacja gracza na mapie (pole relation gry, liczba – wg kodu Lootloga):
+    // 1 brak, 2 przyjaciel, 3 wróg, 4 klan, 5 sojusznik klanu, 6 wróg klanu
+    function relationOf(d) {
+      const n = +d.relation;
+      if (n === 4) return 'clan';
+      if (n === 2) return 'friend';
+      if (n === 5) return 'ally';
+      // zapas na wypadek starszego zapisu tekstowego
+      const r = String(d.relation != null ? d.relation : (d.rel != null ? d.rel : '')).toLowerCase();
+      if (r === 'cl' || r === 'clan') return 'clan';
+      if (r === 'fr' || r === 'friend') return 'friend';
+      if (r === 'cl-fr' || r === 'ally' || r === 'al' || r.includes('ally') || r.includes('sojusz')) return 'ally';
+      return '';
+    }
+
+    // klawisz V: zaproszenia po jednym, max N osób, tylko z przedziału poziomów; kolejność: klan, przyjaciele, sojusznicy
+    async function inviteFromMap() {
+      if (inviting) return;
+      const c = cfg(), h = heroData();
+      if (!h) return;
+      if (party() && !amLeader() && leaderId()) { gameMsg('Tylko dowódca może zapraszać do grupy.'); return; }
+      const inGroup = new Set(members().map((m) => idOf(m.d || m)));
+      const size = Math.max(1, inGroup.size);
+      const free = (c.limitOn ? Math.max(1, +c.limit || 2) : 10) - size;
+      if (free <= 0) { gameMsg('Grupa jest pełna (limit ' + c.limit + ' osób).'); return; }
+      // gracze na mapie: Engine.others.check() (mapa id -> postać), zapasowo lista rysowanych postaci
+      let list = [];
+      try {
+        const O = E().others;
+        if (O && typeof O.check === 'function') list = Object.values(O.check() || {});
+        if (!list.length && O && typeof O.getDrawableList === 'function') list = O.getDrawableList() || [];
+      } catch (e) { /* ignore */ }
+      const order = { clan: 0, friend: 1, ally: 2 };
+      const want = { clan: c.invClan, friend: c.invFriends, ally: c.invAllies };
+      const lo = Math.min(+c.lvlMin || 1, +c.lvlMax || 999), hi = Math.max(+c.lvlMin || 1, +c.lvlMax || 999);
+      const cands = list.map((o) => o && (o.d || o)).filter(Boolean)
+        .filter((d) => d.id != null && String(d.id) !== String(h.id) && !inGroup.has(String(d.id)))
+        .map((d) => ({ d, rel: relationOf(d) }))
+        .filter((x) => x.rel && want[x.rel])
+        .filter((x) => !c.rangeOn || ((+x.d.lvl || 0) >= lo && (+x.d.lvl || 0) <= hi))
+        .sort((a, b) => order[a.rel] - order[b.rel] || (+b.d.lvl || 0) - (+a.d.lvl || 0))
+        .slice(0, free);
+      if (!cands.length) { gameMsg('Nikogo do zaproszenia na tej mapie' + (c.rangeOn ? ` (poziomy ${lo}–${hi})` : '') + '.'); return; }
+      inviting = true;
+      for (const x of cands) {
+        if (!send('party&a=inv&id=' + x.d.id)) { gameMsg('Nie znalazłem polecenia gry do zapraszania.'); break; }
+        await new Promise((r) => setTimeout(r, 400)); // po jednym, z małą przerwą
+      }
+      inviting = false;
+      status = 'Zaproszono: ' + cands.map((x) => x.d.nick).join(', ');
+    }
+
+    const typing = () => {
+      const a = document.activeElement;
+      return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable));
+    };
+
+    // dane do diagnozy (gdy coś nie działa) – tylko proste pola, bez danych logowania
+    function diagnose() {
+      const flat = (o) => {
+        const out = {};
+        if (!o || typeof o !== 'object') return o;
+        for (const k of Object.keys(o).slice(0, 60)) {
+          const v = o[k];
+          out[k] = v == null || typeof v !== 'object' ? (typeof v === 'function' ? 'ƒ' : v) : (Array.isArray(v) ? `[${v.length}]` : '{…}');
+        }
+        return out;
+      };
+      const P = party(), B = E() && E().battle;
+      let others = [];
+      try { others = (E().others.getDrawableList() || []).slice(0, 3).map((o) => flat(o.d)); } catch (e) { /* ignore */ }
+      return {
+        version: '6.4.0', hasG: typeof W._g,
+        party: P ? { keys: flat(P), leaderId: leaderId(), members: members().slice(0, 3).map((m) => flat(m.d || m)) } : null,
+        hero: (() => { const h = heroData(); return h ? { id: h.id, lvl: h.lvl } : null; })(),
+        battle: B ? { keys: flat(B), warriors: B.warriorsList ? Object.values(B.warriorsList).slice(0, 4).map((w) => flat(w && (w.d || w))) : null, foe: foeKind() } : null,
+        others,
+        apiEvents: E() && E().apiData ? Object.values(E().apiData) : null,
+      };
+    }
+
+    return {
+      start() {
+        setInterval(() => { try { tick(); } catch (e) { /* ignore */ } }, 500);
+        window.addEventListener('keydown', (e) => {
+          const c = cfg();
+          if (e.code !== 'KeyV' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || typing()) return;
+          if (!c.limitOn && !c.rangeOn) return; // obie opcje wyłączone – V działa jak w grze
+          e.preventDefault(); e.stopImmediatePropagation();
+          inviteFromMap();
+        }, true);
+      },
+      status: () => status,
+      invite: inviteFromMap,
+      diagnose,
+    };
+  })();
+
+  /* ---------- 6. RELOGWINDOW: okno przelogowania przypięte do górnego paska ----------
+     Nie budujemy własnego okna – przestawiamy i odchudzamy prawdziwe okno gry (.relogger-window),
+     więc klikanie postaci, światów i „Wyloguj” dalej obsługuje sama gra. Na pasku widać same outfity,
+     a strzałka rozwija pod nimi listę światów i przycisk „Wyloguj”. */
+  const relogDock = (() => {
+    const cfg = () => addons.relog;
+    let open = false;
+    const findWin = () => document.querySelector('.relogger-window');
+
+    // miejsce na pasku: za ostatnim przyciskiem z lewej strony górnego paska
+    function place(win) {
+      const top = document.querySelector('.interface-layer > .positioner.top');
+      const bar = (top && top.querySelector(':scope > .bg')) || top;
+      const br = bar ? bar.getBoundingClientRect() : { top: 0, height: 44, bottom: 44 };
+      let right = 0;
+      for (const b of document.querySelectorAll('.interface-layer .positioner.top .widget-button')) {
+        const r = b.getBoundingClientRect();
+        if (r.width > 0 && r.left < innerWidth / 2 && r.top < br.bottom) right = Math.max(right, r.right);
+      }
+      const h = Math.max(30, Math.round((br.height || 44) - 6));
+      win.style.setProperty('--mm-rl-left', Math.round((right || 10) + 12) + 'px');
+      win.style.setProperty('--mm-rl-top', Math.round((br.top || 0) + 3) + 'px');
+      win.style.setProperty('--mm-rl-h', h + 'px');
+    }
+
+    function undock(w) {
+      w.classList.remove('mm-rl-docked', 'mm-rl-open');
+      const t = w.querySelector(':scope > .mm-rl-toggle');
+      if (t) t.remove();
+      ['--mm-rl-left', '--mm-rl-top', '--mm-rl-h'].forEach((p) => w.style.removeProperty(p));
+    }
+
+    function update() {
+      const win = findWin();
+      document.querySelectorAll('.mm-rl-docked').forEach((w) => { if (w !== win || !cfg().enabled) undock(w); });
+      if (!win || !cfg().enabled) return;
+      win.classList.add('mm-rl-docked');
+      let t = win.querySelector(':scope > .mm-rl-toggle');
+      if (!t) {
+        t = document.createElement('div');
+        t.className = 'mm-rl-toggle';
+        t.title = 'Światy i wylogowanie';
+        // okna gry da się przeciągać – strzałka nie może zaczynać przeciągania
+        ['mousedown', 'pointerdown', 'touchstart'].forEach((ev) => t.addEventListener(ev, (e) => e.stopPropagation()));
+        t.addEventListener('click', (e) => { e.stopPropagation(); open = !open; update(); });
+        win.appendChild(t);
+      }
+      t.textContent = open ? '▴' : '▾';
+      win.classList.toggle('mm-rl-open', open);
+      place(win);
+    }
+
+    return {
+      start() {
+        update();
+        setInterval(update, 1000);
+        window.addEventListener('resize', update);
+        // klik poza oknem zwija listę światów
+        document.addEventListener('mousedown', (e) => {
+          const win = findWin();
+          if (open && win && !win.contains(e.target)) { open = false; update(); }
+        }, true);
+      },
+      refresh: update,
+    };
+  })();
+
+  /* ---------- 7. NAGRODY +: dzisiejsza nagroda z kalendarza wydarzenia ----------
+     Wg kodu gry (RewardsCalendar.js): okno kalendarza po otwarciu dostaje dane wydarzenia
+     (start_ts, end_ts, name, days[] = { tplId, quantity, isOpened }), a nagrodę dnia odbiera
+     polecenie rewards_calendar&action=open&day_no=N. Zaległe dni są PŁATNE (extra_opening) –
+     dlatego odbieramy wyłącznie dzisiejszą nagrodę i tylko po kliknięciu „Odbierz”. */
+  const rewardsAddon = (() => {
+    const cfg = () => addons.rewards;
+    let status = '';
+    let found = [];          // [{ kind, label, claim() }]
+    let busy = false;
+    let dlg = null;
+    const E = () => W.Engine;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const stripBB = (s) => String(s || '').replace(/\[\/?[^\]]+\]/g, '').trim();
+
+    // godzina polska (gra liczy „dziś” w czasie Warszawy: +1 zimą, +2 latem)
+    function warsawOffsetHours() {
+      try {
+        const p = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Warsaw', timeZoneName: 'shortOffset' }).formatToParts(new Date());
+        const v = (p.find((x) => x.type === 'timeZoneName') || {}).value || 'GMT+1';
+        const m = /GMT([+-]\d+)/.exec(v);
+        return m ? +m[1] : 1;
+      } catch (e) { return 1; }
+    }
+
+    // przycisk widżetu gry po nazwie z Engine.widgetsData (klasa .widget-<nazwa>)
+    const widgetByName = (key) => {
+      try { const n = E().widgetsData.name[key]; return n ? document.querySelector('.interface-layer .widget-' + n) : null; } catch (e) { return null; }
+    };
+    const calendarWidget = () => {
+      const icon = document.querySelector('.interface-layer .widget-button .icon.rewards-calendar-icon');
+      return (icon && icon.closest('.widget-button')) || widgetByName('REWARDS_CALENDAR');
+    };
+    // przycisk „miga” – gra sama zaznacza, że coś czeka (blink / blink-violet / .widget-blink)
+    const visibleEl = (el) => !!(el && el.offsetWidth > 0 && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden');
+    const hasNotice = (btn) => !!btn && (btn.classList.contains('blink') || btn.classList.contains('blink-violet') || visibleEl(btn.querySelector('.widget-blink')));
+
+    // Okno gry otwarte do sprawdzenia trzeba na pewno zamknąć – także gdy gra utworzy je z opóźnieniem.
+    // Przez kilka sekund zamykamy każde takie okno (metodą gry, a zapasowo przyciskiem „X”).
+    // licznik trwających sprawdzeń – ukrycie okien zdejmujemy dopiero, gdy skończą się wszystkie
+    let probes = 0;
+    const hideForProbe = () => { probes++; document.documentElement.classList.add('mm-rw-probe'); };
+    function closeProbe(kind) {
+      const sel = kind === 'news' ? '.news-panel' : '.rewards-calendar';
+      const start = Date.now();
+      let unhidden = false;
+      const unhide = () => {
+        if (unhidden) return;
+        unhidden = true;
+        probes = Math.max(0, probes - 1);
+        if (!probes) document.documentElement.classList.remove('mm-rw-probe');
+      };
+      const tryClose = () => {
+        const e = E();
+        const inst = e && (kind === 'news' ? e.news : e.rewardsCalendar);
+        try { if (inst && typeof inst.close === 'function') inst.close(); } catch (er) { /* ignore */ }
+        document.querySelectorAll('.border-window').forEach((w) => {
+          if (!w.querySelector(sel)) return;
+          const x = w.querySelector('.close-button-corner-decor .close-button, .close-button');
+          try { if (x) x.click(); else w.remove(); } catch (er) { /* ignore */ }
+        });
+        const left = [...document.querySelectorAll('.border-window')].some((w) => w.querySelector(sel));
+        // ukrycie zdejmujemy, gdy okna już nie ma (najwcześniej po 1,2 s) albo po 5 s
+        if ((!left && Date.now() - start > 1200) || Date.now() - start > 5000) unhide();
+        if (Date.now() - start < 5000) setTimeout(tryClose, 300);
+      };
+      tryClose();
+    }
+
+    /* ---- Aktualności: darmowe pakiety ----
+       Wg kodu gry (News.js): okno dostaje dane przez Engine.news.update(v), gdzie v.active = [{ id, price,
+       is_used, is_personal, offer }], a pakiet odbiera/kupuje polecenie promotions&a=use&id=N.
+       To samo polecenie kupuje płatne pakiety – dlatego bierzemy WYŁĄCZNIE cenę 0 i nieużyte. */
+    let lastNews = null;
+    const isFreePack = (rec) => !!rec && !(+rec.price > 0) && !rec.is_used && rec.id != null;
+    function patchNews() {
+      const n = E() && E().news;
+      if (!n || n.__mmPatched || typeof n.update !== 'function') return;
+      n.__mmPatched = true;
+      const orig = n.update;
+      n.update = function (v) {
+        try {
+          if (v && Array.isArray(v.active)) {
+            lastNews = { at: Date.now(), active: v.active.slice() };
+            // darmowe na początek (sortowanie stabilne – reszta zostaje w kolejności gry)
+            if (cfg().newsFreeFirst) v.active = v.active.slice().sort((a, b) => isFreePack(b) - isFreePack(a));
+          }
+        } catch (e) { /* zostawiamy dane gry bez zmian */ }
+        return orig.apply(this, arguments);
+      };
+    }
+    const newsWidget = () => widgetByName('NEWS');
+
+    // force = ręczne „Sprawdź”; automatycznie (po F5) zaglądamy tylko, gdy przycisk Aktualności miga
+    async function readNews(force) {
+      const e = E();
+      if (!e) return null;
+      const wasOpen = !!(e.news && e.news.wnd);
+      const since = Date.now();
+      if (!wasOpen) {
+        const btn = newsWidget();
+        if (!btn) return null;
+        if (!force && !hasNotice(btn)) return 'skip';
+        hideForProbe();
+        btn.click();
+      }
+      try {
+        for (let i = 0; i < 30; i++) {
+          patchNews();
+          if (lastNews && lastNews.at >= since - (wasOpen ? 3600000 : 0)) break;
+          await wait(100);
+        }
+        if (lastNews) return lastNews.active.filter(isFreePack);
+        // zapas: dane z kafelków okna (cena 0 i bez „is-used”)
+        const tiles = [...document.querySelectorAll('.news-panel [class*="promo-tile-id-"]')];
+        if (!tiles.length) return null;
+        return tiles.map((t) => {
+          const id = (/promo-tile-id-(\d+)/.exec(t.className) || [])[1];
+          const priceEl = t.querySelector('.buy-info, .price-time-promo-tile');
+          const price = priceEl ? parseInt(priceEl.textContent, 10) : NaN;
+          return { id, price, is_used: t.classList.contains('is-used') };
+        }).filter((r) => r.id && r.price === 0 && !r.is_used);
+      } finally {
+        if (!wasOpen) closeProbe('news');
+      }
+    }
+
+    // otwiera okno kalendarza po cichu (schowane), czeka na dane i zwraca je; własne okno gracza zostawia
+    async function readCalendar(force) {
+      const e = E();
+      if (!e) return null;
+      let rc = e.rewardsCalendar;
+      const wasOpen = !!(rc && rc.wnd);
+      if (!wasOpen) {
+        const btn = calendarWidget();
+        if (!btn) return null; // brak wydarzenia z kalendarzem
+        if (!force && !hasNotice(btn)) return 'skip'; // przycisk nie miga – dziś już odebrane
+        hideForProbe();
+        btn.click();
+      }
+      try {
+        for (let i = 0; i < 25; i++) {
+          rc = e.rewardsCalendar;
+          if (rc && rc.data && rc.data.days && rc.rewardDays) break;
+          await wait(200);
+        }
+        if (!(rc && rc.data && rc.data.days && rc.rewardDays)) return null;
+        const today = rc.getTodayWithoutMinutes(e.getWorldTime() + 3600 * warsawOffsetHours());
+        const idx = rc.rewardDays[today];
+        const inEvent = rc.data.start_ts <= today && today < rc.data.end_ts;
+        const day = idx != null ? rc.data.days[idx] : null;
+        const item = day && day.tplId && rc.rewardItems && rc.rewardItems[day.tplId];
+        return {
+          name: stripBB(rc.data.name || rc.data.name_event || 'Kalendarz wydarzenia'),
+          dayNo: idx != null ? idx + 1 : null,
+          // tylko dzisiejszy dzień wydarzenia, z nagrodą, jeszcze nieotwarty (stare dane w formie tablicy pomijamy)
+          canOpen: !!(inEvent && day && !Array.isArray(day) && !day.isOpened),
+          itemName: item && (item.name || (item.d && item.d.name)) || '',
+          quantity: day && day.quantity,
+        };
+      } finally {
+        if (!wasOpen) closeProbe('calendar');
+      }
+    }
+
+    async function check(showIfEmpty) {
+      if (busy) return found;
+      busy = true;
+      status = 'Sprawdzam…';
+      found = [];
+      try {
+        const calRaw = await readCalendar(showIfEmpty);
+        const cal = calRaw === 'skip' ? null : calRaw;
+        if (cal && cal.canOpen && cal.dayNo) {
+          const what = cal.itemName ? ` (${cal.itemName}${cal.quantity > 1 ? ' ×' + cal.quantity : ''})` : '';
+          found.push({
+            kind: 'calendar',
+            label: `${cal.name} – dzień ${cal.dayNo}${what}`,
+            claim: () => (typeof W._g === 'function' ? (W._g('rewards_calendar&action=open&day_no=' + cal.dayNo), true) : false),
+          });
+        }
+        const packsRaw = await readNews(showIfEmpty);
+        const packs = packsRaw === 'skip' ? null : packsRaw;
+        if (packs && packs.length) {
+          const d = new Date();
+          const month = String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear();
+          found.push({
+            kind: 'news',
+            label: `Darmowe pakiety w oknie Aktualności – ${month} – ${packs.length} (0 SŁ)`,
+            claim: () => {
+              if (typeof W._g !== 'function') return false;
+              packs.forEach((p, i) => setTimeout(() => W._g('promotions&a=use&id=' + p.id), i * 400));
+              return true;
+            },
+          });
+        }
+        const parts = [];
+        parts.push(calRaw === 'skip' ? 'kalendarz: nic nowego' : cal ? (found.some((f) => f.kind === 'calendar') ? 'kalendarz: nagroda czeka' : 'kalendarz: dziś odebrane') : 'kalendarz: brak wydarzenia');
+        parts.push(packsRaw === 'skip' ? 'pakiety: nic nowego' : packs ? (packs.length ? `pakiety: ${packs.length} darmowe` : 'pakiety: brak darmowych') : 'pakiety: nie sprawdzono');
+        status = (found.length ? `Do odebrania: ${found.length}. ` : 'Nic nie czeka. ') + '(' + parts.join(', ') + ')';
+      } catch (e) {
+        status = 'Nie udało się sprawdzić nagród.';
+      } finally { busy = false; }
+      if (found.length || showIfEmpty) showDialog();
+      return found;
+    }
+
+    function closeDialog() { if (dlg) { dlg.remove(); dlg = null; } }
+
+    function showDialog() {
+      closeDialog();
+      dlg = document.createElement('div');
+      dlg.className = 'mm-rw-dlg';
+      const list = found.length
+        ? found.map((f) => `<li>${esc(f.label)}</li>`).join('')
+        : `<li class="mm-rw-empty">${esc(status || 'Nic nie czeka na odebranie.')}</li>`;
+      dlg.innerHTML = `
+        <div class="mm-rw-head">Nagrody +</div>
+        <div class="mm-rw-body"><div class="mm-rw-title">Nagrody do odebrania:</div><ul>${list}</ul></div>
+        <div class="mm-rw-btns">
+          ${found.length ? '<div class="button green mm-rw-take"><div class="label">Odbierz [↵]</div></div>' : ''}
+          <div class="button mm-rw-later"><div class="label">${found.length ? 'Nie teraz' : 'Zamknij'} [Esc]</div></div>
+        </div>`;
+      const take = () => {
+        let ok = 0;
+        for (const f of found) { try { if (f.claim()) ok++; } catch (e) { /* ignore */ } }
+        status = ok ? `Odebrano: ${ok}` : 'Nie udało się wysłać polecenia odebrania.';
+        gameMsg('Nagrody +: ' + status);
+        found = [];
+        closeDialog();
+      };
+      const take$ = dlg.querySelector('.mm-rw-take');
+      if (take$) take$.addEventListener('click', take);
+      dlg.querySelector('.mm-rw-later').addEventListener('click', closeDialog);
+      dlg.addEventListener('keydown', (e) => e.stopPropagation());
+      document.body.appendChild(dlg);
+      // Enter = odbierz, Esc = nie teraz (gdy okno jest otwarte)
+      const onKey = (e) => {
+        if (!dlg) { document.removeEventListener('keydown', onKey, true); return; }
+        if (e.key === 'Enter' && found.length) { e.preventDefault(); e.stopPropagation(); take(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeDialog(); }
+      };
+      document.addEventListener('keydown', onKey, true);
+    }
+
+    return {
+      start() {
+        // podmiana kolejności w Aktualnościach – działa też, gdy gracz sam otwiera okno
+        setInterval(patchNews, 50);
+        if (!cfg().onLogin) return;
+        // po wejściu do gry dajemy jej chwilę na wczytanie przycisków i danych
+        setTimeout(() => { check(false); }, 6000);
+      },
+      check: () => check(true),
+      status: () => status,
+    };
+  })();
+
+  /* ---------- 8. AoT (Attack on Titan): informacje o walce z tytanem / kolosem ----------
+     Czyta pakiety walki gry, podpinając się pod Engine.communication.successData. Pakiet f zawiera:
+       w – wojownicy: name, lvl, prof, npc, wt, team, hp {max,cur,hpp}, ac {cur,bonus} (pancerz),
+           resfire / resfrost / reslight / act {cur,bonus} (odporności: ogień, zimno, błyskawice, trucizna),
+           combo (punkty kombinacji), cooldowns [[id umiejętności, tury]];
+       m – wiersze logu „atakujący=hp%;cel=hp%;klucz=wartość;…” (format wg dokumentacji Lootloga);
+       skills – umiejętności gracza, a w ich efektach czasy trwania, np. taken_dmg_per-all=15@8 (8 tur).
+     Okno pokazuje pierwszego żyjącego wroga. */
+  const AOT_FX = [ // klucz logu -> [nazwa, na kogo działa: 'target' = cel wiersza, 'actor' = atakujący]
+    ['+legbon_curse', 'Klątwa', 'target'], ['-legbon_glare', 'Oślepienie', 'actor'],
+    ['+stun', 'Ogłuszenie', 'target'], ['stun', 'Ogłuszenie', 'actor'], ['+freeze', 'Zamrożenie', 'target'], ['freeze', 'Zamrożenie', 'actor'],
+    ['+distract', 'Wytrącenie', 'target'], ['+slow', 'Spowolnienie', 'target'], ['+taken_dmg', 'Piętno bestii', 'target'],
+  ];
+  const AOT_RESIST = [['resfire', 'ogień'], ['resfrost', 'zimno'], ['reslight', 'błyskawice'], ['act', 'trucizna']];
+  const aot = (() => {
+    const cfg = () => addons.aot;
+    let st = null;          // stan bieżącej walki
+    let last = null;        // surowe dane ostatniej walki (do diagnozy)
+    let box = null;
+    let dirty = false;
+    // opisy umiejętności (czasy trwania) – zapamiętane między walkami i sesjami
+    const skillDefs = Object.assign({}, cfg().skills || {});
+
+    const newState = () => ({ w: {}, base: {}, myteam: null, rows: 0, skills: [], fx: {}, timers: [], armorHit: {}, res: {}, prepare: {}, boost: {}, heals: 0, groupHeals: 0, lastHeal: 0, holyTouch: 0, combo: {}, lost: [] });
+    // niszczenie odporności (słownik gry: msg_+resdmg… „Niszczenie odporności … o X%”)
+    const AOT_RES = { '+resdmg': 'magiczne', '+resdmgf': 'ogień', '+resdmgc': 'zimno', '+resdmgl': 'błyskawice', '+actdmg': 'trucizna' };
+    const addFx = (who, label) => { if (!who) return; const m = (st.fx[who] = st.fx[who] || {}); m[label] = (m[label] || 0) + 1; };
+    const wtType = (wt) => (wt > 99 ? 'Tytan' : wt > 89 ? 'Kolos' : wt > 79 ? 'Heros' : wt > 29 ? 'Elita III' : wt > 19 ? 'Elita II' : wt > 9 ? 'Elita' : '');
+    const name = (id) => (st && st.w[id] && st.w[id].name) || ('#' + id);
+    const teamOf = (id) => { const w = st && st.w[id]; return w && w.team != null ? +w.team : null; };
+    const isEnemy = (id) => { const t = teamOf(id); return t != null && st.myteam != null && t !== +st.myteam; };
+    const hpOf = (w) => (w.hp && w.hp.hpp != null ? +w.hp.hpp : +w.hpp);
+    const cur = (v) => (v && typeof v === 'object' ? +v.cur || 0 : +v || 0);
+
+    // umiejętności z pakietu: płaska lista po 10 pól (id, nazwa, …, efekty na 9. miejscu)
+    function learnSkills(list) {
+      let changed = false;
+      for (let i = 0; i + 9 < list.length; i += 10) {
+        const id = String(list[i]), nm = list[i + 1], eff = String(list[i + 8] || '');
+        if (!nm || +id <= 0) continue;
+        const effects = eff.split(';').map((s) => s.trim()).filter(Boolean).map((s) => {
+          const m = /^([^=]+)=([^@]*)@(\d+)$/.exec(s);
+          return m ? { key: m[1], dur: +m[3] } : null;
+        }).filter(Boolean);
+        const def = { name: nm, effects };
+        if (JSON.stringify(skillDefs[id]) !== JSON.stringify(def)) { skillDefs[id] = def; changed = true; }
+      }
+      if (changed) { cfg().skills = skillDefs; saveAddons(); shareSkills(); }
+    }
+
+    /* ---- wspólna baza umiejętności na serwerze (Cloudflare Worker, ten sam co od neonów) ----
+       Wysyłamy to, czego dodatek nauczył się z naszych postaci, i pobieramy to, czego nauczyli się inni –
+       dzięki temu AoT zna czasy trwania także umiejętności profesji, którymi nie gramy. */
+    let shareTimer = 0;
+    function shareSkills() {
+      clearTimeout(shareTimer);
+      shareTimer = setTimeout(() => {
+        if (!AURA_SERVER || typeof gmJson !== 'function') return;
+        gmJson('POST', AURA_SERVER + '/skills', { skills: skillDefs }).catch(() => { /* spróbujemy przy następnej nauce */ });
+      }, 3000);
+    }
+    async function pullSkills() {
+      if (!AURA_SERVER || typeof gmJson !== 'function') return;
+      try {
+        const r = await gmJson('GET', AURA_SERVER + '/skills');
+        if (r.status !== 200 || !r.data || typeof r.data !== 'object') return;
+        let changed = false;
+        for (const [id, def] of Object.entries(r.data)) {
+          // własne (świeżo odczytane z gry) mają pierwszeństwo – z serwera bierzemy tylko brakujące
+          if (!skillDefs[id] && def && def.name && Array.isArray(def.effects)) { skillDefs[id] = def; changed = true; }
+        }
+        if (changed) { cfg().skills = skillDefs; saveAddons(); }
+      } catch (e) { /* brak serwera – działamy na tym, co znamy */ }
+    }
+
+    // użyta umiejętność z czasem trwania -> liczniki na właściwych postaciach
+    function applySkill(casterId, targetId, skillId, spellName) {
+      const def = skillDefs[skillId];
+      if (!def || !def.effects.length) return;
+      const casterTeam = teamOf(casterId);
+      for (const e of def.effects) {
+        let targets;
+        if (/allies/.test(e.key)) targets = Object.keys(st.w).filter((id) => teamOf(id) === casterTeam);
+        else if (/-all$|_all$|-all-/.test(e.key)) targets = Object.keys(st.w).filter((id) => teamOf(id) != null && teamOf(id) !== casterTeam);
+        else if (/^active_/.test(e.key)) targets = [casterId];
+        else targets = [targetId || casterId];
+        for (const t of targets.filter(Boolean)) st.timers.push({ target: t, label: def.name || spellName, left: e.dur });
+      }
+    }
+
+    // tura postaci: rząd, w którym coś robi (krok, umiejętność, atak) – liczniki na niej maleją
+    function onTurn(id) {
+      st.timers.forEach((t) => { if (t.target === id) t.left--; });
+      st.timers = st.timers.filter((t) => t.left > 0);
+    }
+
+    function handleRow(row) {
+      st.rows++;
+      const [a = '0', d = '0', ...acts] = String(row).split(';');
+      const side = (p) => { const [id, hp] = p.split('='); return { id: id && id !== '0' ? id : null, hp: parseFloat(String(hp || '').replace(',', '.')) }; };
+      const A = side(a), D = side(d);
+      for (const S of [A, D]) {
+        const w = S.id && st.w[S.id];
+        if (w && isFinite(S.hp)) { w.hpp = S.hp; if (w.hp && typeof w.hp === 'object') w.hp.hpp = S.hp; }
+      }
+      const keys = acts.map((x) => x.split('=')[0]);
+      if (A.id && keys.some((k) => k === 'step' || k === 'tspell' || k === 'prepare' || /^\+(dmg|oth_dmg|crit)/.test(k))) onTurn(A.id);
+      let skillId = null, spell = null;
+      for (const act of acts) {
+        const i = act.indexOf('=');
+        const key = i < 0 ? act : act.slice(0, i), val = i < 0 ? '' : act.slice(i + 1);
+        const num = parseInt(val, 10) || 0;
+        if (key === 'skillId') { skillId = String(num); continue; }
+        if (key === 'tspell' && A.id) {
+          spell = val;
+          st.skills.unshift({ who: A.id, name: val, row: st.rows });
+          st.skills = st.skills.slice(0, 12);
+          delete st.prepare[A.id]; // przygotowana umiejętność została użyta
+          continue;
+        }
+        // „X przygotowuje się do wykonania Y(100%)” – specjalna umiejętność w trakcie ładowania
+        if (key === 'prepare' && A.id) { st.prepare[A.id] = val.split(',')[0].replace(/\(\d+(?:[.,]\d+)?%\)\s*$/, '').trim(); continue; }
+        // „Wzmocnienie X o 60% ze względu na małą grupę przeciwników”
+        if (key === 'surpass_bonus_total') {
+          const [v, n] = val.split(',');
+          const target = A.id || Object.keys(st.w).find((id) => n && st.w[id].name === n.trim());
+          if (target) st.boost[target] = parseInt(v, 10) || 0;
+          continue;
+        }
+        if (AOT_RES[key] && D.id) {
+          const r = (st.res[D.id] = st.res[D.id] || {});
+          r[AOT_RES[key]] = (r[AOT_RES[key]] || 0) + num;
+          continue;
+        }
+        // Piętno bestii jako umiejętność: na cel albo na wszystkich wrogów rzucającego
+        if (key === '+spell-taken_dmg' || key === 'spell-taken_dmg') { addFx(D.id, 'Piętno bestii'); continue; }
+        if (key === '+spell-taken_dmg-all' && A.id) {
+          const team = teamOf(A.id);
+          Object.keys(st.w).filter((id) => teamOf(id) != null && teamOf(id) !== team).forEach((id) => addFx(id, 'Piętno bestii'));
+          continue;
+        }
+        const fx = AOT_FX.find(([k]) => k === key);
+        if (fx) { addFx(fx[2] === 'target' ? (D.id || A.id) : (A.id || D.id), fx[1]); continue; }
+        if ((key === '+acdmg' || key === '+critpierce') && D.id) { st.armorHit[D.id] = (st.armorHit[D.id] || 0) + num; continue; }
+        if ((key === 'heal_target' || key === 'bandage' || key === 'npc_heal') && A.id && !isEnemy(A.id)) { st.heals++; continue; }
+        if (key === 'healall_per' && A.id && !isEnemy(A.id)) { st.groupHeals++; continue; }
+        if (key === 'legbon_lastheal') { st.lastHeal++; continue; }
+        if (key === '+legbon_holytouch') { st.holyTouch++; continue; }
+        if ((key === 'combo' || key === 'combo-max') && A.id) { st.combo[A.id] = key === 'combo-max' ? 'max' : num; continue; }
+        if (key === 'txt' && /utrata tury/i.test(val)) { st.lost.unshift(val.replace(/\s*-\s*utrata tury/i, '')); st.lost = st.lost.slice(0, 4); }
+      }
+      if (A.id && skillId) applySkill(A.id, D.id, skillId, spell);
+    }
+
+    // pakiet gry: { f: { init, w: {...}, m: [...], skills: [...], myteam, move, close, endBattle } }
+    function onPacket(ev) {
+      if (!cfg().enabled) return;
+      let p = ev;
+      if (typeof p === 'string') { if (p.indexOf('"f"') < 0) return; try { p = JSON.parse(p); } catch (e) { return; } }
+      const f = p && p.f;
+      if (!f || typeof f !== 'object') return;
+      if (f.init || !st) { st = newState(); last = { at: Date.now(), packets: [] }; }
+      if (last && last.packets.length < 400) last.packets.push(JSON.parse(JSON.stringify(f)));
+      if (Array.isArray(f.skills)) learnSkills(f.skills);
+      if (f.myteam != null) st.myteam = +f.myteam;
+      if (f.w) {
+        for (const [id, w] of Object.entries(f.w)) {
+          const o = (st.w[id] = st.w[id] || {});
+          for (const [k, v] of Object.entries(w)) o[k] = v && typeof v === 'object' && !Array.isArray(v) && o[k] && typeof o[k] === 'object' ? Object.assign({}, o[k], v) : v;
+          // wartości startowe pancerza i odporności – do pokazania, ile zbito
+          if (!st.base[id] && o.ac) st.base[id] = { ac: cur(o.ac), ...Object.fromEntries(AOT_RESIST.map(([k]) => [k, cur(o[k])])) };
+        }
+      }
+      if (Array.isArray(f.m)) f.m.forEach(handleRow);
+      if (st.myteam == null) { const h = heroData(); const me = h && st.w[String(h.id)]; if (me) st.myteam = +me.team; }
+      dirty = true;
+    }
+
+    function hook() {
+      const C = W.Engine && W.Engine.communication;
+      if (!C || C.__mmAot || typeof C.successData !== 'function') return !!(C && C.__mmAot);
+      const orig = C.successData;
+      C.successData = function (data) {
+        const r = orig.apply(this, arguments);
+        try { onPacket(data); } catch (e) { /* nie psujemy gry */ }
+        return r;
+      };
+      C.__mmAot = true;
+      return true;
+    }
+
+    const battleOn = () => {
+      try { const B = W.Engine.battle; if (B && (B.show === true || B.isShow === true)) return true; } catch (e) { /* ignore */ }
+      const bw = document.querySelector('.battle-window');
+      return !!(bw && bw.offsetWidth > 0 && getComputedStyle(bw).display !== 'none');
+    };
+
+    function firstEnemy() {
+      if (!st) return null;
+      const list = Object.entries(st.w).filter(([id]) => isEnemy(id));
+      const alive = list.filter(([, w]) => !(hpOf(w) <= 0));
+      return (alive[0] || list[0] || null);
+    }
+
+    // liczniki jednej postaci: nazwa -> „x | y” (dwa najdłuższe, gdy efektów jest więcej)
+    function timersOf(id) {
+      const by = {};
+      for (const t of st.timers) if (t.target === id) (by[t.label] = by[t.label] || []).push(t.left);
+      return Object.entries(by).map(([n, arr]) => [n, arr.sort((x, y) => y - x).slice(0, 2).join(' | ')]);
+    }
+
+    function build() {
+      box = document.createElement('div');
+      box.className = 'mm-aot';
+      box.innerHTML = '<div class="mm-aot-head">AoT</div><div class="mm-aot-body"></div>';
+      const pos = cfg().pos;
+      if (pos) { box.style.left = pos.x + 'px'; box.style.top = pos.y + 'px'; box.style.right = 'auto'; }
+      // przeciąganie za nagłówek
+      const head = box.querySelector('.mm-aot-head');
+      head.addEventListener('mousedown', (e) => {
+        const r = box.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+        const move = (ev) => { box.style.left = Math.max(0, ev.clientX - sx) + 'px'; box.style.top = Math.max(0, ev.clientY - sy) + 'px'; box.style.right = 'auto'; };
+        const up = () => {
+          document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+          cfg().pos = { x: parseInt(box.style.left, 10) || 0, y: parseInt(box.style.top, 10) || 0 }; saveAddons();
+        };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+        e.preventDefault();
+      });
+      document.body.appendChild(box);
+    }
+
+    const fmtN = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+
+    function render() {
+      const c = cfg();
+      const show = c.enabled && (!c.onlyBattle || battleOn()) && st;
+      if (!show) { if (box) box.style.display = 'none'; return; }
+      if (!box || !document.body.contains(box)) build();
+      box.style.display = '';
+      if (!dirty) return;
+      dirty = false;
+      const body = box.querySelector('.mm-aot-body');
+      const en = firstEnemy();
+      if (!en) { body.innerHTML = '<div class="mm-aot-dim">Brak przeciwnika.</div>'; return; }
+      const [id, w] = en;
+      const hp = Math.max(0, Math.min(100, hpOf(w) || 0));
+      const max = w.hp && +w.hp.max;
+      const type = wtType(+w.wt || 0);
+      const base = st.base[id] || {};
+      // pancerz: bieżący, ile zbito, czy zniszczony
+      let armor = '';
+      if (w.ac) {
+        const acNow = cur(w.ac), lost = (base.ac || acNow) - acNow;
+        armor = acNow <= 0 && base.ac > 0
+          ? '<div class="mm-aot-row mm-aot-good">Pancerz: <b>ZNISZCZONY</b></div>'
+          : `<div class="mm-aot-row">Pancerz: <b>${fmtN(acNow)}</b>${lost > 0 ? ` <span class="mm-aot-good">(−${fmtN(lost)})</span>` : ''}</div>`;
+      } else if (st.armorHit[id]) armor = `<div class="mm-aot-row">Pancerz zbity o <b>${fmtN(st.armorHit[id])}</b></div>`;
+      const resist = AOT_RESIST.filter(([k]) => w[k]).map(([k, n]) => {
+        const now = cur(w[k]), lost = (base[k] != null ? base[k] : now) - now;
+        return `${n} <b>${now}</b>${lost > 0 ? `<span class="mm-aot-good">(−${lost})</span>` : ''}`;
+      });
+      const magic = st.res[id] && st.res[id].magiczne ? ` · magiczne zbite <span class="mm-aot-good">−${st.res[id].magiczne}%</span>` : '';
+      const fx = st.fx[id] || {};
+      const timers = timersOf(id);
+      const fxParts = [
+        ...timers.map(([n, t]) => `<span class="mm-aot-badge">${esc(n)}: <b>${t}</b></span>`),
+        ...Object.entries(fx).filter(([n]) => !timers.some(([tn]) => tn === n)).map(([n, k]) => `<span class="mm-aot-badge">${esc(n)}${k > 1 ? ' ×' + k : ''}</span>`),
+      ];
+      const skills = st.skills.filter((s) => isEnemy(s.who)).slice(0, 4);
+      // drużyna: efekty z czasem trwania, kombinacje, odnowienia własnych umiejętności
+      const allies = Object.keys(st.w).filter((aid) => !isEnemy(aid));
+      const allyTimers = allies.map((aid) => [aid, timersOf(aid)]).filter(([, t]) => t.length)
+        .map(([aid, t]) => `${esc(name(aid))}: ${t.map(([n, v]) => `${esc(n)} <b>${v}</b>`).join(', ')}`);
+      const combos = allies.map((aid) => [aid, st.combo[aid] != null ? st.combo[aid] : st.w[aid].combo]).filter(([, v]) => v)
+        .map(([aid, v]) => `${esc(name(aid))}: <b>${v}</b>`);
+      const h = heroData(), me = h && st.w[String(h.id)];
+      const cds = me && Array.isArray(me.cooldowns) ? me.cooldowns.filter((x) => +x[1] > 0)
+        .map(([sid, t]) => `${esc((skillDefs[sid] && skillDefs[sid].name) || '#' + sid)} <b>${t}</b>`) : [];
+      body.innerHTML = `
+        <div class="mm-aot-name">${esc(w.name || '?')}</div>
+        <div class="mm-aot-sub">${w.lvl ? esc(w.lvl + (w.prof || '')) : ''}${type ? ' · ' + type : ''}</div>
+        <div class="mm-aot-hp"><i style="width:${hp}%"></i><b>${max ? fmtN(max * hp / 100) + ' / ' + fmtN(max) + ' · ' : ''}${hp.toFixed(2).replace('.', ',')}%</b></div>
+        ${st.boost[id] ? `<div class="mm-aot-row mm-aot-warn">Wzmocniony o <b>${st.boost[id]}%</b> (mała grupa)</div>` : ''}
+        ${st.prepare[id] ? `<div class="mm-aot-row mm-aot-warn">Przygotowuje: <b>${esc(st.prepare[id])}</b></div>` : ''}
+        ${armor}
+        ${resist.length || magic ? `<div class="mm-aot-row">Odporności: ${resist.join(' · ')}${magic}</div>` : ''}
+        <div class="mm-aot-row">Efekty: ${fxParts.length ? fxParts.join('') : '<span class="mm-aot-dim">brak</span>'}</div>
+        <div class="mm-aot-row">Umiejętności wroga:${skills.length ? '<ul>' + skills.map((s) => `<li>${esc(s.name)}</li>`).join('') + '</ul>' : ' <span class="mm-aot-dim">brak</span>'}</div>
+        ${allyTimers.length ? `<div class="mm-aot-row mm-aot-team">Drużyna: ${allyTimers.join('; ')}</div>` : ''}
+        <div class="mm-aot-row mm-aot-team">Leczenia: <b>${st.heals}</b> · grupowe: <b>${st.groupHeals}</b> · ost. ratunek: <b>${st.lastHeal}</b> · dotyk anioła: <b>${st.holyTouch}</b></div>
+        ${combos.length ? `<div class="mm-aot-row mm-aot-team">Kombinacje: ${combos.join(', ')}</div>` : ''}
+        ${cds.length ? `<div class="mm-aot-row mm-aot-team">Odnowienie: ${cds.join(', ')}</div>` : ''}
+        ${st.lost.length ? `<div class="mm-aot-row mm-aot-team">Utrata tury: ${st.lost.map(esc).join(', ')}</div>` : ''}`;
+    }
+
+    return {
+      start() {
+        const t = setInterval(() => { if (hook()) clearInterval(t); }, 1000);
+        setInterval(render, 250);
+        pullSkills();
+        setInterval(pullSkills, 30 * 60000); // co pół godziny – nowe umiejętności od innych graczy
+        if (Object.keys(skillDefs).length) shareSkills(); // to, co znamy z wcześniejszych sesji
+      },
+      knownSkills: () => Object.keys(skillDefs).length,
+      lastBattle: () => last,
+      hooked: () => !!(W.Engine && W.Engine.communication && W.Engine.communication.__mmAot),
+      _feed: onPacket, // dla testów
+    };
+  })();
+
+  /* ---------- 10. PODZIAŁ GRUP: gracze z mapy na wyrównane grupy ----------
+     Bierzemy graczy z mapy (Engine.others) i Ciebie, dzielimy na N grup wyrównanych liczebnością,
+     profesjami i sumą poziomów. Klik w gracza przenosi go do następnej grupy (zostaje tam przy kolejnym
+     przeliczeniu), × wyklucza go z podziału. Zaproszenia (party&a=inv) idą do grupy, w której jesteś. */
+  const PROF_NAMES = { w: 'Wojownik', p: 'Paladyn', b: 'Tancerz ostrzy', m: 'Mag', h: 'Łowca', t: 'Tropiciel' };
+  const splitAddon = (() => {
+    const cfg = () => addons.split;
+    let groups = [];             // [[player, …], …]
+    let locked = {};             // id -> numer grupy (ręcznie przeniesieni)
+    let excluded = new Set();    // id wykluczonych
+    let msg = '';
+    let box = null;
+    const E = () => W.Engine;
+
+    function collect() {
+      const h = heroData(), c = cfg();
+      const out = [];
+      if (h) out.push({ id: String(h.id), nick: h.nick, lvl: +h.lvl || 0, prof: h.prof || '', self: true });
+      try {
+        const O = E().others;
+        const list = O && typeof O.check === 'function' ? Object.values(O.check() || {}) : [];
+        const lo = Math.min(+c.lvlMin || 1, +c.lvlMax || 999), hi = Math.max(+c.lvlMin || 1, +c.lvlMax || 999);
+        for (const o of list) {
+          const d = o && (o.d || o);
+          if (!d || d.id == null || !d.nick || (h && String(d.id) === String(h.id))) continue;
+          const rel = +d.relation; // 2 przyjaciel, 4 klan, 5 sojusznik klanu (wg kodu Lootloga)
+          if (c.onlyFriends && ![2, 4, 5].includes(rel)) continue;
+          const lvl = +d.lvl || 0;
+          if (lvl < lo || lvl > hi) continue;
+          out.push({ id: String(d.id), nick: d.nick, lvl, prof: d.prof || '', rel });
+        }
+      } catch (e) { /* ignore */ }
+      return out.filter((p) => !excluded.has(p.id));
+    }
+
+    // wyrównany podział: najpierw ręcznie przypięci, potem reszta od najwyższego poziomu do grupy
+    // z najmniejszą liczbą osób, potem najmniejszą liczbą tej profesji, potem najmniejszą sumą poziomów
+    function divide() {
+      const n = Math.min(4, Math.max(2, +cfg().groups || 2));
+      const players = collect();
+      const g = Array.from({ length: n }, () => []);
+      const stat = (gi) => ({ count: g[gi].length, sum: g[gi].reduce((s, p) => s + p.lvl, 0) });
+      const place = (p, gi) => g[gi].push(p);
+      for (const p of players) if (locked[p.id] != null && locked[p.id] < n) place(p, locked[p.id]);
+      const me = players.find((p) => p.self);
+      if (me && locked[me.id] == null) place(me, 0); // Ty domyślnie w grupie 1 (Ty zapraszasz)
+      const rest = players.filter((p) => !g.some((gr) => gr.includes(p))).sort((a, b) => b.lvl - a.lvl);
+      for (const p of rest) {
+        let best = 0;
+        for (let i = 1; i < n; i++) {
+          const A = stat(i), B = stat(best);
+          const pa = g[i].filter((x) => x.prof === p.prof).length, pb = g[best].filter((x) => x.prof === p.prof).length;
+          if (A.count < B.count || (A.count === B.count && (pa < pb || (pa === pb && A.sum < B.sum)))) best = i;
+        }
+        place(p, best);
+      }
+      groups = g;
+      msg = `Lista odświeżona. W podziale ${players.length} ${players.length === 1 ? 'gracz' : 'graczy'}.`;
+      render();
+    }
+
+    const myGroup = () => groups.findIndex((gr) => gr.some((p) => p.self));
+
+    async function inviteMine() {
+      const gi = myGroup();
+      if (gi < 0) { msg = 'Nie ma Cię w żadnej grupie.'; render(); return; }
+      if (typeof W._g !== 'function') { msg = 'Nie znalazłem polecenia gry do zapraszania.'; render(); return; }
+      let inParty = new Set();
+      try {
+        const P = E().party, m = P && typeof P.getMembers === 'function' ? P.getMembers() : null;
+        if (m) inParty = new Set((typeof m.values === 'function' ? Array.from(m.values()) : Object.values(m)).map((x) => String(x.id)));
+      } catch (e) { /* ignore */ }
+      const who = groups[gi].filter((p) => !p.self && !inParty.has(p.id)).slice(0, 9);
+      for (const p of who) { W._g('party&a=inv&id=' + p.id); await new Promise((r) => setTimeout(r, 400)); }
+      msg = who.length ? `Zaproszono grupę ${gi + 1}: ${who.map((p) => p.nick).join(', ')}` : 'Wszyscy z Twojej grupy już są w drużynie.';
+      render();
+    }
+
+    const asText = () => groups.map((gr, i) => `Grupa ${i + 1}: ${gr.map((p) => `${p.nick} (${(p.prof || '?').toUpperCase()} ${p.lvl})`).join(', ') || '—'}`);
+
+    function build() {
+      box = document.createElement('div');
+      box.className = 'mm-split';
+      box.innerHTML = `
+        <div class="mm-split-head">Podział grup<span class="mm-split-x" title="Zamknij">×</span></div>
+        <div class="mm-split-body">
+          <div class="mm-split-ctl">
+            <span>Grup: <select class="mm-split-n">${[2, 3, 4].map((v) => `<option value="${v}">${v}</option>`).join('')}</select></span>
+            <label><input type="checkbox" class="mm-split-fr"> tylko klan / przyjaciele / sojusz</label>
+          </div>
+          <div class="mm-split-btns">
+            <div class="button small green mm-split-go"><div class="label">Odśwież i podziel</div></div>
+            <div class="button small mm-split-inv"><div class="label">Zaproś moją grupę</div></div>
+            <div class="button small mm-split-chat"><div class="label">Na czat</div></div>
+            <div class="button small mm-split-copy"><div class="label">Kopiuj</div></div>
+          </div>
+          <div class="mm-split-groups"></div>
+          <div class="mm-split-msg"></div>
+          <div class="mm-split-hint">Klik w gracza – przenosi do następnej grupy · × – wyklucza z podziału</div>
+        </div>`;
+      const pos = cfg().pos;
+      if (pos) { box.style.left = pos.x + 'px'; box.style.top = pos.y + 'px'; box.style.transform = 'none'; }
+      const q = (s) => box.querySelector(s);
+      q('.mm-split-x').addEventListener('click', () => { box.style.display = 'none'; });
+      q('.mm-split-n').addEventListener('change', (e) => { cfg().groups = +e.target.value; saveAddons(); divide(); });
+      q('.mm-split-fr').addEventListener('change', (e) => { cfg().onlyFriends = e.target.checked; saveAddons(); divide(); });
+      q('.mm-split-go').addEventListener('click', () => { divide(); });
+      q('.mm-split-inv').addEventListener('click', () => { inviteMine(); });
+      q('.mm-split-chat').addEventListener('click', () => {
+        const err = sendToParty('Podział: ' + asText().join(' | '));
+        msg = err || 'Wysłano podział na czat grupowy.'; render();
+      });
+      q('.mm-split-copy').addEventListener('click', () => {
+        const text = asText().join('\n');
+        try { navigator.clipboard.writeText(text).then(() => { msg = 'Skopiowano podział.'; render(); }, () => { msg = 'Nie udało się skopiować.'; render(); }); }
+        catch (e) { msg = 'Nie udało się skopiować.'; render(); }
+      });
+      q('.mm-split-groups').addEventListener('click', (e) => {
+        const row = e.target.closest('[data-pid]');
+        if (!row) return;
+        const id = row.dataset.pid;
+        if (e.target.closest('.mm-split-del')) { excluded.add(id); delete locked[id]; divide(); return; }
+        const from = groups.findIndex((gr) => gr.some((p) => p.id === id));
+        locked[id] = (from + 1) % groups.length;
+        divide();
+      });
+      // przeciąganie za nagłówek; klawisze nie trafiają do gry
+      const head = q('.mm-split-head');
+      head.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.mm-split-x')) return;
+        const r = box.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+        const move = (ev) => { box.style.left = Math.max(0, ev.clientX - sx) + 'px'; box.style.top = Math.max(0, ev.clientY - sy) + 'px'; box.style.transform = 'none'; };
+        const up = () => {
+          document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+          cfg().pos = { x: parseInt(box.style.left, 10) || 0, y: parseInt(box.style.top, 10) || 0 }; saveAddons();
+        };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+        e.preventDefault();
+      });
+      ['keydown', 'keyup', 'keypress'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
+      document.body.appendChild(box);
+    }
+
+    function render() {
+      if (!box) return;
+      const q = (s) => box.querySelector(s);
+      q('.mm-split-n').value = String(cfg().groups);
+      q('.mm-split-fr').checked = !!cfg().onlyFriends;
+      const mine = myGroup();
+      q('.mm-split-groups').innerHTML = groups.map((gr, i) => {
+        const sum = gr.reduce((s, p) => s + p.lvl, 0);
+        const profs = Object.entries(gr.reduce((o, p) => { o[p.prof] = (o[p.prof] || 0) + 1; return o; }, {}))
+          .map(([k, v]) => `${v}${(k || '?').toUpperCase()}`).join(' ');
+        return `<div class="mm-split-group${i === mine ? ' mine' : ''}">
+          <div class="mm-split-gh">GRUPA ${i + 1} · ${gr.length} ${gr.length === 1 ? 'osoba' : gr.length < 5 ? 'osoby' : 'osób'}
+            <span>śr. ${gr.length ? Math.round(sum / gr.length) : 0} lvl · ${profs}</span></div>
+          ${gr.map((p) => `<div class="mm-split-p${p.self ? ' self' : ''}${locked[p.id] != null ? ' locked' : ''}" data-pid="${esc(p.id)}" title="${esc(PROF_NAMES[p.prof] || '')}">
+            <span class="mm-split-nick">${esc(p.nick)}${p.self ? ' (Ty)' : ''}</span>
+            <span class="mm-split-pl">${esc((p.prof || '?').toUpperCase())} · ${p.lvl}</span>
+            ${p.self ? '' : '<span class="mm-split-del" title="Wyklucz z podziału">×</span>'}</div>`).join('') || '<div class="mm-split-empty">—</div>'}
+        </div>`;
+      }).join('');
+      q('.mm-split-groups').style.gridTemplateColumns = `repeat(${Math.min(groups.length || 2, 2)}, 1fr)`;
+      q('.mm-split-msg').textContent = msg;
+    }
+
+    return {
+      start() { /* okno otwierane z zakładki */ },
+      open() {
+        if (!box || !document.body.contains(box)) build();
+        box.style.display = '';
+        excluded = new Set(); locked = {};
+        divide();
+      },
+    };
+  })();
+
+  /* ---------- 12. HANDEL: Alt + klik na przedmiocie -> ogłoszenie „wystawiam na handel” na Discordzie ----------
+     Przedmiot rozpoznajemy po klasie item-id-N i bierzemy jego dane z Engine.items.getItemById (nazwa, ikona,
+     rzadkość z pola stat). Wysyłka przez Tampermonkey (GM_xmlhttpRequest), jak wołacz na kolosy. */
+  const TRADE_RARITY = {
+    common: ['Pospolity', 0xb9b9b9], unique: ['Unikatowy', 0xf2d64b], heroic: ['Heroiczny', 0x38b8eb],
+    upgraded: ['Ulepszony', 0xff59af], legendary: ['Legendarny', 0xff8400], artefact: ['Artefakt', 0xe14046], artifact: ['Artefakt', 0xe14046],
+  };
+  // pole stat przedmiotu („klucz=wartość;…”) -> czytelne linie statystyk
+  const TRADE_STATS = {
+    dmg: 'Atak', pdmg: 'Atak fizyczny', zr: 'Atak', ac: 'Pancerz', hp: 'Życie', sa: 'SA', str: 'Siła', agi: 'Zręczność',
+    int: 'Intelekt', ds: 'Wszystkie cechy', crit: 'Cios krytyczny %', critval: 'Siła krytyka %', critmval: 'Siła krytyka magii %',
+    evade: 'Unik', blok: 'Blok', block: 'Blok', pierce: 'Przebicie pancerza', pierceb: 'Blok przebicia', act: 'Odporność na truciznę %',
+    resfire: 'Odporność na ogień %', resfrost: 'Odporność na zimno %', reslight: 'Odporność na błyskawice %', resdmg: 'Niszczenie odporności %',
+    acdmg: 'Niszczenie pancerza', heal: 'Leczenie / turę', absorb: 'Absorpcja fizyczna', absorbm: 'Absorpcja magiczna', manabon: 'Mana',
+    energybon: 'Energia', slow: 'Obniżenie SA', lowcrit: 'Obniżenie krytyka %', lowevade: 'Obniżenie uniku', fire: 'Obrażenia od ognia',
+    frost: 'Obrażenia od zimna', light: 'Obrażenia od błyskawic', poison: 'Trucizna', wound: 'Głęboka rana', contra: 'Kontra %',
+    adest: 'Niszczenie absorpcji', endest: 'Niszczenie energii', manadest: 'Niszczenie many', hpbon: 'Życie za poziom', da: 'Atak dystansowy',
+    lvl: 'Wymagany poziom', reqp: 'Profesja', legbon: 'Bonus legendarny', enhancement_upgrade_lvl: 'Ulepszenie', amount: 'Ilość', ttl: 'Czas',
+  };
+  const TRADE_SKIP = /^(rarity|bag|cl|permbound|soulbound|binds|target_rarity|opis|nodesc|unique|upgraded|artefact|legendary|heroic|leg|her|art|price|pr|icon|loc|tpl|bonus_reselect|enhancement_refund|outfit_.*|expires|cansplit|capacity|lootbox|teleport.*|.*_gender)$/i;
+  const PROF_FULL = { w: 'Wojownik', p: 'Paladyn', b: 'Tancerz ostrzy', m: 'Mag', h: 'Łowca', t: 'Tropiciel' };
+  function tradeStatLines(stat) {
+    const out = [];
+    for (const part of String(stat || '').split(';')) {
+      if (!part) continue;
+      const i = part.indexOf('=');
+      const k = i < 0 ? part : part.slice(0, i), v = i < 0 ? '' : part.slice(i + 1);
+      if (TRADE_SKIP.test(k) || !v) continue;
+      let val = v.replace(/,/g, ' – ');
+      if (k === 'reqp') val = v.split('').map((c) => PROF_FULL[c] || c).join(', ');
+      if (k === 'legbon') val = v.split(',')[0].replace(/_/g, ' ');
+      out.push(`${TRADE_STATS[k] || k}: ${val}`);
+      if (out.length >= 25) break;
+    }
+    return out;
+  }
+  const tradeAddon = (() => {
+    const cfg = () => addons.trade;
+    let dlg = null;
+    const lastSent = {}; // id przedmiotu -> czas (przed przypadkowym podwójnym wysłaniem)
+
+    function itemFromEl(el) {
+      const node = el.closest('[class*="item-id-"]');
+      const m = node && /item-id-(\d+)/.exec(node.className);
+      if (!m) return null;
+      let it = null;
+      try { it = W.Engine.items.getItemById(+m[1]) || W.Engine.items.getItemById(m[1]); } catch (e) { /* ignore */ }
+      if (!it) return null;
+      const d = it.d || it;
+      const stat = String(d.stat || it.stat || '');
+      const rar = (/rarity=(\w+)/.exec(stat) || [])[1] || 'common';
+      const icon = d.icon || it.icon || '';
+      const iconUrl = icon ? (icon.startsWith('http') ? icon : (W.cdnUrl || location.origin) + '/obrazki/itemy/' + icon.replace(/^\/+/, '')) : '';
+      const upg = (/enhancement_upgrade_lvl=(\d+)/.exec(stat) || [])[1];
+      return { id: m[1], name: d.name || it.name || 'Przedmiot', rar, iconUrl, upg, stats: tradeStatLines(stat) };
+    }
+
+    function close() { if (dlg) { dlg.remove(); dlg = null; } }
+
+    function open(item) {
+      close();
+      const [rName, rColor] = TRADE_RARITY[item.rar] || TRADE_RARITY.common;
+      dlg = document.createElement('div');
+      dlg.className = 'mm-trade-dlg';
+      dlg.innerHTML = `
+        <div class="mm-trade-head">Wystawiam na handel</div>
+        <div class="mm-trade-item">${item.iconUrl ? `<img src="${esc(item.iconUrl)}" alt="">` : ''}
+          <div><b style="color:#${rColor.toString(16).padStart(6, '0')}">${esc(item.name)}${item.upg ? ' +' + esc(item.upg) : ''}</b><span>${rName}</span></div></div>
+        ${item.stats.length ? `<div class="mm-trade-stats">${item.stats.map(esc).join('<br>')}</div>` : ''}
+        <label>Cena <input type="text" class="mm-trade-price" maxlength="40" placeholder="np. 150kk albo do negocjacji"></label>
+        <label>Uwagi <input type="text" class="mm-trade-note" maxlength="120" placeholder="opcjonalnie"></label>
+        <div class="mm-trade-btns">
+          <div class="button small green mm-trade-send"><div class="label">Wyślij [↵]</div></div>
+          <div class="button small mm-trade-cancel"><div class="label">Anuluj [Esc]</div></div>
+        </div>
+        <div class="mm-trade-msg"></div>`;
+      const q = (s) => dlg.querySelector(s);
+      const setMsg = (t) => { q('.mm-trade-msg').textContent = t; };
+      const send = () => {
+        const c = cfg(), h = heroData();
+        if (!c.webhook) { setMsg('Najpierw wpisz webhook w zakładce „Handel” (Alt+T).'); return; }
+        if (Date.now() - (lastSent[item.id] || 0) < 15000) { setMsg('Ten przedmiot był przed chwilą wysłany.'); return; }
+        const price = q('.mm-trade-price').value.trim(), note = q('.mm-trade-note').value.trim();
+        const fields = [{ name: 'Cena', value: price || 'do negocjacji', inline: true },
+          { name: 'Sprzedający', value: (c.nick || (h && h.nick) || '?') + ` (${worldName()})`, inline: true },
+          { name: 'Rzadkość', value: rName, inline: true }];
+        if (note) fields.push({ name: 'Uwagi', value: note });
+        const embed = { title: `🛒 Wystawiam na handel: ${item.name}${item.upg ? ' +' + item.upg : ''}`, color: rColor, fields, timestamp: new Date().toISOString() };
+        if (item.stats.length) embed.description = '```\n' + item.stats.join('\n').slice(0, 1800) + '\n```';
+        if (item.iconUrl) embed.thumbnail = { url: item.iconUrl };
+        setMsg('Wysyłanie…');
+        postJson(c.webhook, { username: 'Dyktator manager – handel', embeds: [embed] })
+          .then(() => { lastSent[item.id] = Date.now(); gameMsg('Handel: wysłano ogłoszenie – ' + item.name); close(); })
+          .catch((e) => setMsg('Nie wysłano: ' + e.message));
+      };
+      q('.mm-trade-send').addEventListener('click', send);
+      q('.mm-trade-cancel').addEventListener('click', close);
+      dlg.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') { e.preventDefault(); send(); } else if (e.key === 'Escape') close();
+      });
+      ['keyup', 'keypress'].forEach((t) => dlg.addEventListener(t, (e) => e.stopPropagation()));
+      document.body.appendChild(dlg);
+      q('.mm-trade-price').focus();
+    }
+
+    /* „Wyślij na handel” w menu gry pod prawym przyciskiem myszy.
+       Zapamiętujemy przedmiot pod kursorem przy prawym kliknięciu, a gdy gra zbuduje menu (Linkuj, Pokaż szczegóły…),
+       doklejamy kopię jednej z jej pozycji z naszym napisem. */
+    const MENU_TEXT = /^(Linkuj|Pokaż szczegóły|Przypnij dymek|Podziel|Zniszcz|Użyj|Załóż|Zdejmij|Sprzedaj|Wyrzuć|Link|Show details|Destroy|Split)$/i;
+    let pending = null;
+    function injectMenu(root) {
+      if (!pending || Date.now() - pending.at > 1500) return;
+      const leaves = [root, ...root.querySelectorAll('*')].filter((el) => el.children.length === 0 && MENU_TEXT.test(el.textContent.trim()));
+      if (!leaves.length) return;
+      const textEl = leaves.find((x) => /Pokaż szczegóły|Show details/i.test(x.textContent)) || leaves[0];
+      // pozycja menu = przodek, którego rodzeństwo zawiera inne pozycje
+      let row = textEl;
+      while (row.parentElement && ![...row.parentElement.children].some((c) => c !== row && leaves.some((l) => c.contains(l)))) row = row.parentElement;
+      const list = row.parentElement;
+      if (!list) return;
+      list.querySelectorAll(':scope > .mm-trade-opt').forEach((x) => x.remove());
+      const opt = row.cloneNode(true);
+      opt.classList.add('mm-trade-opt');
+      const label = [opt, ...opt.querySelectorAll('*')].find((el) => el.children.length === 0 && el.textContent.trim());
+      if (label) label.textContent = 'Wyślij na handel';
+      const item = pending.item;
+      pending = null;
+      opt.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        // zamykamy menu gry (najwyższy kontener menu pod warstwą)
+        let menu = list;
+        while (menu.parentElement && menu.parentElement !== document.body && !/layer/.test(menu.parentElement.className || '')) menu = menu.parentElement;
+        menu.style.display = 'none';
+        open(item);
+      });
+      row.after(opt);
+    }
+
+    return {
+      start() {
+        // Alt + klik na przedmiocie (torby, ekwipunek, depozyt) – przechwytujemy, zanim zareaguje gra
+        document.addEventListener('click', (e) => {
+          if (!cfg().enabled || !e.altKey || e.ctrlKey || e.shiftKey) return;
+          const item = itemFromEl(e.target);
+          if (!item) return;
+          e.preventDefault(); e.stopPropagation();
+          open(item);
+        }, true);
+        // prawy przycisk: zapamiętaj przedmiot, menu gry dostanie „Wyślij na handel”
+        const remember = (e) => {
+          if (!cfg().enabled || (e.type === 'mousedown' && e.button !== 2)) return;
+          const item = itemFromEl(e.target);
+          pending = item ? { item, at: Date.now() } : null;
+        };
+        document.addEventListener('mousedown', remember, true);
+        document.addEventListener('contextmenu', remember, true);
+        new MutationObserver((muts) => {
+          if (!pending) return;
+          for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) { injectMenu(n); if (!pending) return; }
+        }).observe(document.body, { childList: true, subtree: true });
+      },
+    };
+  })();
+
+  /* ---------- 11. KOŁO LOSU: losowanie wśród graczy z mapy ----------
+     Uczestnicy: gracze z mapy (Engine.others) + opcjonalnie Ty + osoby dopisane ręcznie.
+     Zwycięzcę wybiera crypto.getRandomValues (nieprzewidywalny), a koło tylko obraca się na wynik. */
+  const WHEEL_COLORS = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#bfef45', '#fabed4', '#469990', '#dcbeff', '#9a6324', '#fffac8', '#800000', '#aaffc3'];
+  const wheelAddon = (() => {
+    const cfg = () => addons.wheel;
+    let people = [];          // [{ key, nick, lvl, prof, on }]
+    let manual = Array.isArray(cfg().manual) ? cfg().manual.slice() : []; // dopisani ręcznie (nicki)
+    const saveManual = () => { cfg().manual = manual.slice(); saveAddons(); };
+    let off = new Set();      // odznaczeni (klucze)
+    let removed = new Set();  // wylosowani (gdy „usuń zwycięzcę”)
+    let history = [];
+    let angle = 0, spinning = false, winner = null;
+    let box = null, cv = null;
+    const E = () => W.Engine;
+
+    const rand = (n) => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296 * n; };
+
+    function refresh() {
+      const c = cfg(), h = heroData();
+      const list = [];
+      if (c.includeMe && h) list.push({ key: 'id:' + h.id, nick: h.nick, lvl: h.lvl, prof: h.prof, me: true });
+      try {
+        const O = E().others;
+        const arr = O && typeof O.check === 'function' ? Object.values(O.check() || {}) : [];
+        for (const o of arr) {
+          const d = o && (o.d || o);
+          if (!d || d.id == null || !d.nick || (h && String(d.id) === String(h.id))) continue;
+          if (c.onlyFriends && ![2, 4, 5].includes(+d.relation)) continue; // 2 przyjaciel, 4 klan, 5 sojusz
+          list.push({ key: 'id:' + d.id, nick: d.nick, lvl: d.lvl, prof: d.prof });
+        }
+      } catch (e) { /* ignore */ }
+      for (const n of manual) list.push({ key: 'm:' + n, nick: n, manual: true });
+      people = list.filter((p) => !removed.has(p.key));
+      render();
+    }
+    const active = () => people.filter((p) => !off.has(p.key));
+
+    function draw() {
+      if (!cv) return;
+      const g = cv.getContext('2d');
+      const S = cv.width, R = S / 2 - 6, C = S / 2;
+      g.clearRect(0, 0, S, S);
+      const list = active();
+      if (!list.length) {
+        g.fillStyle = 'rgba(255,255,255,.08)'; g.beginPath(); g.arc(C, C, R, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#aaa'; g.font = '13px Arial'; g.textAlign = 'center'; g.fillText('Brak uczestników', C, C + 4);
+        return;
+      }
+      const seg = (Math.PI * 2) / list.length;
+      list.forEach((p, i) => {
+        const a0 = angle + i * seg - Math.PI / 2, a1 = a0 + seg;
+        g.beginPath(); g.moveTo(C, C); g.arc(C, C, R, a0, a1); g.closePath();
+        g.fillStyle = WHEEL_COLORS[i % WHEEL_COLORS.length]; g.fill();
+        g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.stroke();
+        // podpis wzdłuż promienia
+        g.save(); g.translate(C, C); g.rotate(a0 + seg / 2);
+        g.textAlign = 'right'; g.textBaseline = 'middle';
+        g.font = `bold ${list.length > 24 ? 9 : list.length > 12 ? 11 : 13}px Arial`;
+        g.fillStyle = '#111'; g.shadowColor = 'rgba(255,255,255,.6)'; g.shadowBlur = 2;
+        const name = p.nick.length > 16 ? p.nick.slice(0, 15) + '…' : p.nick;
+        g.fillText(name, R - 8, 0);
+        g.restore();
+      });
+      // środek i wskaźnik (u góry)
+      g.beginPath(); g.arc(C, C, 16, 0, Math.PI * 2); g.fillStyle = '#1b1b20'; g.fill();
+      g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
+      g.beginPath(); g.moveTo(C - 11, 2); g.lineTo(C + 11, 2); g.lineTo(C, 24); g.closePath();
+      g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1.5; g.stroke();
+    }
+
+    function spin() {
+      const list = active();
+      if (spinning || list.length < 2) { if (list.length < 2) setMsg('Potrzeba co najmniej 2 uczestników.'); return; }
+      spinning = true; winner = null; setMsg('Kręcimy…');
+      const n = list.length, seg = (Math.PI * 2) / n;
+      const win = Math.floor(rand(n));
+      // ustawiamy koło tak, by wskaźnik (u góry) wypadł w środku pola zwycięzcy ± losowe przesunięcie
+      const inside = (rand(1) - 0.5) * seg * 0.7;
+      const targetBase = -(win * seg + seg / 2 + inside);
+      const full = Math.PI * 2;
+      const start = angle;
+      let target = targetBase + full * Math.ceil((start - targetBase) / full);
+      target += full * (5 + Math.floor(rand(3))); // 5–7 pełnych obrotów
+      const dur = 4200 + rand(1200), t0 = performance.now();
+      const ease = (t) => 1 - Math.pow(1 - t, 4);
+      const step = (now) => {
+        const t = Math.min(1, (now - t0) / dur);
+        angle = start + (target - start) * ease(t);
+        draw();
+        if (t < 1) requestAnimationFrame(step);
+        else {
+          angle = ((target % full) + full) % full;
+          spinning = false;
+          winner = list[win];
+          history.unshift(winner.nick); history = history.slice(0, 8);
+          setMsg(`🎉 Wylosowano: ${winner.nick}`, true);
+          if (cfg().removeWinner) { removed.add(winner.key); setTimeout(() => { people = people.filter((p) => p.key !== winner.key); render(); }, 1500); }
+          else render();
+        }
+      };
+      requestAnimationFrame(step);
+    }
+
+    let msgText = '', msgWin = false;
+    function setMsg(t, win) { msgText = t; msgWin = !!win; if (box) { const m = box.querySelector('.mm-wheel-msg'); m.textContent = t; m.classList.toggle('win', msgWin); } }
+
+    function build() {
+      box = document.createElement('div');
+      box.className = 'mm-wheel';
+      box.innerHTML = `
+        <div class="mm-wheel-head">Koło losu<span class="mm-wheel-x" title="Zamknij">×</span></div>
+        <div class="mm-wheel-body">
+          <div class="mm-wheel-left">
+            <canvas width="280" height="280"></canvas>
+            <div class="mm-wheel-msg"></div>
+            <div class="mm-wheel-btns">
+              <div class="button green mm-wheel-spin"><div class="label">Kręć!</div></div>
+              <div class="button small mm-wheel-chat"><div class="label">Na czat</div></div>
+            </div>
+          </div>
+          <div class="mm-wheel-right">
+            <div class="mm-wheel-opts">
+              <label><input type="checkbox" class="mm-wh-me"> ja też</label>
+              <label><input type="checkbox" class="mm-wh-fr"> tylko klan / przyjaciele / sojusz</label>
+              <label><input type="checkbox" class="mm-wh-rm"> usuń zwycięzcę po losowaniu</label>
+            </div>
+            <div class="mm-wheel-add"><input type="text" class="mm-wh-name" placeholder="Dopisz osobę…" maxlength="30"><div class="button small mm-wh-addbtn"><div class="label">+</div></div></div>
+            <div class="mm-wheel-list"></div>
+            <div class="mm-wheel-btns2">
+              <div class="button small mm-wh-refresh"><div class="label">Odśwież z mapy</div></div>
+              <div class="button small mm-wh-reset"><div class="label">Przywróć wszystkich</div></div>
+            </div>
+            <div class="mm-wheel-hist"></div>
+          </div>
+        </div>`;
+      cv = box.querySelector('canvas');
+      const q = (s) => box.querySelector(s);
+      const pos = cfg().pos;
+      if (pos) { box.style.left = pos.x + 'px'; box.style.top = pos.y + 'px'; box.style.transform = 'none'; }
+      q('.mm-wheel-x').addEventListener('click', () => { box.style.display = 'none'; });
+      q('.mm-wheel-spin').addEventListener('click', spin);
+      cv.addEventListener('click', spin);
+      q('.mm-wheel-chat').addEventListener('click', () => {
+        if (!winner) { setMsg('Najpierw zakręć kołem.'); return; }
+        const err = sendToParty(`🎡 Koło losu: wylosowano ${winner.nick} (spośród ${active().length + (cfg().removeWinner ? 1 : 0)})`);
+        setMsg(err || 'Wysłano wynik na czat grupowy.');
+      });
+      const bindBox = (sel, k) => q(sel).addEventListener('change', (e) => { cfg()[k] = e.target.checked; saveAddons(); refresh(); });
+      bindBox('.mm-wh-me', 'includeMe'); bindBox('.mm-wh-fr', 'onlyFriends'); bindBox('.mm-wh-rm', 'removeWinner');
+      const add = () => {
+        const v = q('.mm-wh-name').value.trim();
+        if (v && !manual.includes(v)) { manual.push(v); saveManual(); q('.mm-wh-name').value = ''; refresh(); }
+      };
+      q('.mm-wh-addbtn').addEventListener('click', add);
+      q('.mm-wh-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+      q('.mm-wh-refresh').addEventListener('click', refresh);
+      q('.mm-wh-reset').addEventListener('click', () => { removed = new Set(); off = new Set(); refresh(); });
+      // klik – włącz / wyłącz z losowania, × – usuń z koła, dwuklik – popraw nick
+      let clickTimer = 0;
+      q('.mm-wheel-list').addEventListener('click', (e) => {
+        const row = e.target.closest('[data-key]'); if (!row || e.target.closest('input')) return;
+        const key = row.dataset.key;
+        if (e.target.closest('.mm-wh-del')) {
+          if (key.startsWith('m:')) { manual = manual.filter((n) => 'm:' + n !== key); saveManual(); }
+          else removed.add(key); // gracz z mapy – znika z koła do „Przywróć wszystkich”
+          refresh(); return;
+        }
+        clearTimeout(clickTimer); // czekamy chwilę, czy to nie dwuklik
+        clickTimer = setTimeout(() => { if (off.has(key)) off.delete(key); else off.add(key); render(); }, 220);
+      });
+      q('.mm-wheel-list').addEventListener('dblclick', (e) => {
+        clearTimeout(clickTimer);
+        const row = e.target.closest('[data-key]'); if (!row) return;
+        const key = row.dataset.key;
+        const p = people.find((x) => x.key === key); if (!p) return;
+        const span = row.querySelector('.mm-wh-nick');
+        const inp = document.createElement('input');
+        inp.type = 'text'; inp.className = 'mm-wh-edit'; inp.value = p.nick; inp.maxLength = 30;
+        span.replaceWith(inp); inp.focus(); inp.select();
+        let done = false;
+        const save = (ok) => {
+          if (done) return; done = true;
+          const v = inp.value.trim();
+          if (ok && v && v !== p.nick) {
+            if (p.manual) manual = manual.map((n) => (n === p.nick ? v : n));
+            else { removed.add(key); if (!manual.includes(v)) manual.push(v); } // z mapy -> wpis ręczny z poprawionym nickiem
+            saveManual();
+          }
+          refresh();
+        };
+        inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') save(true); else if (ev.key === 'Escape') save(false); });
+        inp.addEventListener('blur', () => save(true));
+      });
+      const head = q('.mm-wheel-head');
+      head.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.mm-wheel-x')) return;
+        const r = box.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+        const move = (ev) => { box.style.left = Math.max(0, ev.clientX - sx) + 'px'; box.style.top = Math.max(0, ev.clientY - sy) + 'px'; box.style.transform = 'none'; };
+        const up = () => {
+          document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+          cfg().pos = { x: parseInt(box.style.left, 10) || 0, y: parseInt(box.style.top, 10) || 0 }; saveAddons();
+        };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+        e.preventDefault();
+      });
+      ['keydown', 'keyup', 'keypress'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
+      document.body.appendChild(box);
+    }
+
+    function render() {
+      if (!box) return;
+      const q = (s) => box.querySelector(s);
+      q('.mm-wh-me').checked = !!cfg().includeMe;
+      q('.mm-wh-fr').checked = !!cfg().onlyFriends;
+      q('.mm-wh-rm').checked = !!cfg().removeWinner;
+      const act = active();
+      q('.mm-wheel-list').innerHTML = people.length ? people.map((p) => {
+        const on = !off.has(p.key), i = act.indexOf(p);
+        return `<div class="mm-wh-p${on ? '' : ' off'}" data-key="${esc(p.key)}" title="Klik – ${on ? 'wyłącz z' : 'dodaj do'} losowania">
+          <span class="mm-wh-dot" style="background:${on ? WHEEL_COLORS[i % WHEEL_COLORS.length] : '#444'}"></span>
+          <span class="mm-wh-nick">${esc(p.nick)}${p.me ? ' (Ty)' : ''}</span>
+          ${p.lvl ? `<span class="mm-wh-lvl">${esc(String(p.lvl) + (p.prof || ''))}</span>` : ''}
+          ${p.me ? '' : '<span class="mm-wh-del" title="Usuń z koła">×</span>'}</div>`;
+      }).join('') : '<div class="mm-wh-empty">Brak graczy – dopisz kogoś albo odśwież.</div>';
+      q('.mm-wheel-hist').innerHTML = history.length ? 'Ostatnio: ' + history.map(esc).join(', ') : '';
+      q('.mm-wheel-msg').textContent = msgText || `W kole: ${act.length}`;
+      q('.mm-wheel-msg').classList.toggle('win', msgWin);
+      if (!spinning) draw();
+    }
+
+    return {
+      start() { /* okno otwierane z zakładki */ },
+      open() {
+        if (!box || !document.body.contains(box)) build();
+        box.style.display = '';
+        msgText = ''; msgWin = false;
+        refresh();
+      },
+    };
+  })();
+
+  /* ---------- 9. KTO PIERWSZY: kolejność graczy na mapie ----------
+     Przy wejściu na mapę zapamiętujemy graczy, którzy już na niej są (serwer nie podaje, kiedy weszli –
+     zostają w kolejności gry, bez godziny), a każdego, kto pojawi się później, dopisujemy z godziną wejścia.
+     Kto zejdzie z mapy, wypada z listy, a numery dalszych graczy się przesuwają. */
+  const firstAddon = (() => {
+    const cfg = () => addons.first;
+    let mapId = null, mapName = '', arrivedAt = 0, settled = false;
+    let order = [];            // [{ id, nick, lvl, prof, at (ms lub null = przed Tobą), self }]
+    let box = null, sig = '';
+    const E = () => W.Engine;
+    const SETTLE_MS = 1500;    // po wejściu na mapę gra chwilę dosyła listę graczy
+    const hhmmss = (t) => new Date(t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    function othersNow() {
+      try {
+        const O = E().others;
+        const list = O && typeof O.check === 'function' ? Object.values(O.check() || {}) : [];
+        return list.map((o) => o && (o.d || o)).filter((d) => d && d.id != null && d.nick);
+      } catch (e) { return []; }
+    }
+
+    function tick() {
+      const e = E(), m = e && e.map && e.map.d, h = heroData();
+      if (!m || !h) return;
+      const now = Date.now();
+      if (String(m.id) !== String(mapId)) { // nowa mapa
+        mapId = String(m.id); mapName = m.name || ''; arrivedAt = now; settled = false;
+        order = [{ id: String(h.id), nick: h.nick, lvl: h.lvl, prof: h.prof, at: now, self: true }];
+      }
+      const present = othersNow().filter((d) => String(d.id) !== String(h.id));
+      const ids = new Set(present.map((d) => String(d.id)));
+      if (!settled && now - arrivedAt >= SETTLE_MS) settled = true; // lista „przed Tobą” zamknięta
+      if (!settled) {
+        // pierwsza chwila na mapie: wszyscy obecni byli przed nami
+        for (const d of present) {
+          if (!order.some((x) => x.id === String(d.id))) order.splice(order.findIndex((x) => x.self), 0, { id: String(d.id), nick: d.nick, lvl: d.lvl, prof: d.prof, at: null });
+        }
+      } else {
+        for (const d of present) if (!order.some((x) => x.id === String(d.id))) order.push({ id: String(d.id), nick: d.nick, lvl: d.lvl, prof: d.prof, at: now });
+      }
+      order = order.filter((x) => x.self || ids.has(x.id)); // kto zszedł z mapy – wypada
+      render();
+    }
+
+    const numberOf = (id) => { const i = order.findIndex((x) => x.id === String(id)); return i < 0 ? null : i + 1; };
+
+    function build() {
+      box = document.createElement('div');
+      box.className = 'mm-first';
+      box.innerHTML = '<div class="mm-first-head">Kto pierwszy</div><div class="mm-first-body"></div>';
+      const pos = cfg().pos;
+      if (pos) { box.style.left = pos.x + 'px'; box.style.top = pos.y + 'px'; box.style.right = 'auto'; }
+      const head = box.querySelector('.mm-first-head');
+      head.addEventListener('mousedown', (e) => {
+        const r = box.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+        const move = (ev) => { box.style.left = Math.max(0, ev.clientX - sx) + 'px'; box.style.top = Math.max(0, ev.clientY - sy) + 'px'; box.style.right = 'auto'; };
+        const up = () => {
+          document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+          cfg().pos = { x: parseInt(box.style.left, 10) || 0, y: parseInt(box.style.top, 10) || 0 }; saveAddons();
+        };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+        e.preventDefault();
+      });
+      document.body.appendChild(box);
+    }
+
+    function render() {
+      const c = cfg();
+      const show = c.window && order.length && (!c.onlyOthers || order.length > 1);
+      if (!show) { if (box) box.style.display = 'none'; return; }
+      if (!box || !document.body.contains(box)) { build(); sig = ''; }
+      box.style.display = '';
+      const s = JSON.stringify([mapName, order.map((x) => [x.id, x.at])]);
+      if (s === sig) return;
+      sig = s;
+      const me = numberOf(heroData() && heroData().id);
+      const rows = order.map((x, i) => `<div class="mm-first-row${x.self ? ' mm-first-me' : ''}">
+          <span class="mm-first-n">#${i + 1}</span>
+          <span class="mm-first-nick">${esc(x.self ? 'Ty' : x.nick)}${x.lvl && !x.self ? ` <i>${esc(x.lvl + (x.prof || ''))}</i>` : ''}</span>
+          <span class="mm-first-at">${x.self ? hhmmss(x.at) : x.at ? hhmmss(x.at) : 'przed Tobą'}</span></div>`).join('');
+      box.querySelector('.mm-first-body').innerHTML = `
+        <div class="mm-first-map">${esc(mapName)} · jesteś <b>#${me}</b> z ${order.length}</div>${rows}`;
+    }
+
+    /* numer nad graczem na mapie – rysowany razem z postacią przez grę (jak neony) */
+    function hookChar(o) {
+      if (!o || o.__mmFirst || typeof o.drawIcon !== 'function') return;
+      o.__mmFirst = true;
+      const orig = o.drawIcon;
+      o.drawIcon = function (gctx) {
+        const r = orig.apply(this, arguments);
+        try {
+          if (cfg().labels && gctx && order.length > 1) {
+            const n = numberOf(this.d && this.d.id);
+            if (n) drawLabel(this, gctx, n);
+          }
+        } catch (e) { /* ignore */ }
+        return r;
+      };
+    }
+    function drawLabel(o, g, n) {
+      const e = E(), off = e.map.offset;
+      const sh = e.mapShift && typeof e.mapShift.getShift === 'function' ? e.mapShift.getShift() : [0, 0];
+      const x = Math.round(o.rx * 32 + 16 - off[0] - sh[0]);
+      const y = Math.round(o.ry * 32 + 32 - (o.fh || 48) - off[1] - sh[1]) - 4;
+      const txt = '#' + n;
+      g.save();
+      g.font = 'bold 10px Arial, sans-serif';
+      const w = Math.ceil(g.measureText(txt).width) + 8, hgt = 13;
+      const first = n === 1;
+      g.fillStyle = first ? 'rgba(255,196,40,.92)' : 'rgba(10,10,14,.78)';
+      g.strokeStyle = first ? '#7a5200' : 'rgba(255,255,255,.35)';
+      g.lineWidth = 1;
+      g.beginPath();
+      if (g.roundRect) g.roundRect(x - w / 2 + 0.5, y - hgt + 0.5, w, hgt, 6); else g.rect(x - w / 2 + 0.5, y - hgt + 0.5, w, hgt);
+      g.fill(); g.stroke();
+      g.fillStyle = first ? '#2a1a00' : '#fff';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(txt, x, y - hgt / 2 + 1);
+      g.restore();
+    }
+    function hookAll() {
+      const e = E();
+      if (!e) return;
+      try { hookChar(e.hero); } catch (er) { /* ignore */ }
+      try {
+        const O = e.others;
+        const list = O && typeof O.check === 'function' ? Object.values(O.check() || {}) : [];
+        for (const o of list) if (o && typeof o.drawIcon === 'function') hookChar(o);
+        if (O && typeof O.getDrawableList === 'function') for (const o of O.getDrawableList() || []) hookChar(o);
+      } catch (er) { /* ignore */ }
+    }
+
+    return {
+      start() {
+        setInterval(() => { try { tick(); hookAll(); } catch (e) { /* ignore */ } }, 500);
+      },
+      refresh: () => { sig = ''; render(); },
+      order: () => order.slice(),
+    };
+  })();
+
   /* ---------- zakładki dodatków w oknie ustawień ---------- */
 
   function cbx(id, label) {
     return `<div class="checkbox-custom c-checkbox"><input type="checkbox" id="${id}"><label for="${id}" class="c-checkbox__label">${label}</label></div>`;
+  }
+
+  function buildFramesPane() {
+    const el = document.createElement('div');
+    const opts = (list) => list.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+    // żywy podgląd: prawdziwe klasy przedmiotów gry, więc widać styl i efekt dokładnie jak w torbie
+    const live = FRAME_RARITY.map(([n, , cls]) => `<div class="item" title="${n} +5"><div class="highlight h-exist ${cls}" style="background-position-y:-192px"></div></div>`).join('');
+    el.innerHTML = `
+      <div class="mm-h">Ramki przedmiotów</div>
+      <div class="mm-row">Styl ramek <select class="mm-select mm-fr-style">${opts(FRAME_STYLES)}</select></div>
+      <div class="mm-row">Efekt <select class="mm-select mm-fr-fx">${opts(FRAME_FX)}</select></div>
+      <div class="mm-row">Efekt dla <select class="mm-select mm-fr-scope">${opts(FRAME_FX_SCOPE)}</select></div>
+      <div class="mm-hint mm-fr-now"></div>
+      <div class="mm-frame-live">${live}</div>
+      <canvas class="mm-frame-sheet" width="192" height="224"></canvas>
+      <div class="mm-frame-legend">${FRAME_RARITY.map(([n]) => `<span>${n.slice(0, 4)}.</span>`).join('')}</div>
+      <div class="mm-hint">Na górze: przedmioty +5 z efektem. Arkusz – rzędy od góry: bez ulepszenia, ulepszenie 0, +1 … +5.
+        Ramki działają w torbach, ekwipunku, sklepach i slotach 1–8.</div>`;
+    const q = (s) => el.querySelector(s);
+    const sheet = q('.mm-frame-sheet');
+    const nameOf = (list, v) => (list.find(([k]) => k === v) || [, v])[1];
+    let shown = '';
+    const sync = () => {
+      q('.mm-fr-style').value = settings.frameStyle;
+      q('.mm-fr-fx').value = settings.frameFx;
+      q('.mm-fr-scope').value = settings.frameFxScope;
+      const style = frameStyleNow(), fx = frameFxNow();
+      const layout = (HUD_LAYOUTS.find((l) => l.id === settings.hudLayout) || {}).name || settings.hudLayout;
+      const auto = [];
+      if (settings.frameStyle === 'auto') auto.push(`ramki: ${nameOf(FRAME_STYLES, style)}`);
+      if (settings.frameFx === 'auto') auto.push(`efekt: ${nameOf(FRAME_FX, fx)}`);
+      q('.mm-fr-now').textContent = auto.length ? `Pod układ „${layout}”: ${auto.join(', ')}` : '';
+      // w podglądzie „Z gry” zostawiamy grafikę gry (z serwera gry), w pozostałych – nasz arkusz
+      el.querySelectorAll('.mm-frame-live .highlight').forEach((h) => { h.style.backgroundImage = style === 'game' ? '' : `url("${frameSheet(style)}")`; });
+      if (shown !== style) {
+        shown = style;
+        const g = sheet.getContext('2d');
+        g.clearRect(0, 0, 192, 224);
+        const url = style !== 'game' ? frameSheet(style) : '';
+        if (url) { const im = new Image(); im.onload = () => { if (shown === style) g.drawImage(im, 0, 0); }; im.src = url; }
+        sheet.style.opacity = url ? '1' : '.35';
+      }
+    };
+    const changed = () => { applySettings(); saveSettings(); sync(); };
+    q('.mm-fr-style').addEventListener('change', (e) => { settings.frameStyle = e.target.value; changed(); });
+    q('.mm-fr-fx').addEventListener('change', (e) => { settings.frameFx = e.target.value; changed(); });
+    q('.mm-fr-scope').addEventListener('change', (e) => { settings.frameFxScope = e.target.value; changed(); });
+    sync();
+    return { el, sync };
+  }
+
+  function buildTradePane() {
+    const cfg = addons.trade;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">Handel – ogłoszenia na Discordzie</div>
+      ${cbx('mm-tr-on', 'Ogłoszenia: „Wyślij na handel” pod prawym przyciskiem i Alt + klik')}
+      <label class="mm-field"><span>Webhook Discorda (kanał handlu)</span><input type="text" class="mm-tr-hook" placeholder="https://discord.com/api/webhooks/..."></label>
+      <label class="mm-field"><span>Podpis (puste = nick postaci)</span><input type="text" class="mm-tr-nick" maxlength="40"></label>
+      <div class="mm-hint mm-tr-status"></div>
+      <div class="mm-hint">Prawy przycisk na przedmiocie → „Wyślij na handel” (albo Alt + klik). Wpisz cenę i ewentualnie uwagi –
+        Enter wysyła ogłoszenie z grafiką, statystykami, rzadkością, ceną, Twoim nickiem i światem.</div>`;
+    const q = (s) => el.querySelector(s);
+    let msg = '';
+    const sync = () => {
+      q('#mm-tr-on').checked = !!cfg.enabled;
+      if (document.activeElement !== q('.mm-tr-hook')) q('.mm-tr-hook').value = cfg.webhook;
+      if (document.activeElement !== q('.mm-tr-nick')) q('.mm-tr-nick').value = cfg.nick;
+      q('.mm-tr-status').textContent = msg || (cfg.webhook ? 'Webhook zapisany.' : 'Wpisz webhook, żeby wysyłać ogłoszenia.');
+    };
+    q('#mm-tr-on').addEventListener('change', (e) => { cfg.enabled = e.target.checked; saveAddons(); sync(); });
+    q('.mm-tr-hook').addEventListener('change', (e) => {
+      const v = e.target.value.trim();
+      msg = !v || /^https:\/\/(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks\//.test(v) ? '' : 'To nie wygląda na webhook Discorda.';
+      if (!msg) { cfg.webhook = v; saveAddons(); }
+      sync();
+    });
+    q('.mm-tr-nick').addEventListener('change', (e) => { cfg.nick = e.target.value.trim(); saveAddons(); sync(); });
+    sync();
+    return { el, sync };
+  }
+
+  function buildWheelPane() {
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">Koło losu</div>
+      <div class="mm-buttons"><div class="button small green mm-wh-open"><div class="label">Otwórz koło losu</div></div></div>
+      <div class="mm-hint">Losuje jedną osobę spośród graczy z mapy (opcjonalnie z Tobą). Osoby spoza mapy dopiszesz ręcznie –
+        zostają zapisane. W oknie: klik w osobę wyłącza ją z losowania, dwuklik pozwala poprawić nick, × usuwa z koła.
+        „Usuń zwycięzcę po losowaniu” pozwala losować kolejne miejsca, a „Na czat” wysyła wynik na czat grupowy.</div>`;
+    el.querySelector('.mm-wh-open').addEventListener('click', () => wheelAddon.open());
+    return { el, sync: () => {} };
+  }
+
+  function buildSplitPane() {
+    const cfg = addons.split;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">Podział grup</div>
+      <div class="mm-buttons"><div class="button small green mm-sp-open"><div class="label">Otwórz okno podziału</div></div></div>
+      <div class="mm-inl">Poziomy graczy: <input type="number" class="mm-num" data-sp="lvlMin" min="1" max="999"> – <input type="number" class="mm-num" data-sp="lvlMax" min="1" max="999"></div>
+      <div class="mm-hint">Dzieli graczy z mapy (i Ciebie) na 2–4 grupy wyrównane liczebnością, profesjami i poziomami.
+        W oknie: klik w gracza przenosi go do następnej grupy, × wyklucza go z podziału, „Zaproś moją grupę” zaprasza
+        grupę, w której jesteś, „Na czat” wysyła podział na czat grupowy.</div>`;
+    const q = (s) => el.querySelector(s);
+    const sync = () => el.querySelectorAll('[data-sp]').forEach((i) => { if (document.activeElement !== i) i.value = cfg[i.dataset.sp]; });
+    el.querySelectorAll('[data-sp]').forEach((i) => i.addEventListener('change', () => {
+      const v = Math.round(Number(i.value));
+      cfg[i.dataset.sp] = Math.min(999, Math.max(1, isFinite(v) ? v : 1));
+      saveAddons(); sync();
+    }));
+    q('.mm-sp-open').addEventListener('click', () => splitAddon.open());
+    sync();
+    return { el, sync };
+  }
+
+  function buildFirstPane() {
+    const cfg = addons.first;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">Kto pierwszy</div>
+      ${cbx('mm-fi-win', 'Okno z kolejnością graczy na mapie')}
+      ${cbx('mm-fi-others', 'Okno tylko gdy na mapie są inni gracze')}
+      ${cbx('mm-fi-labels', 'Numer nad graczami na mapie')}
+      <div class="mm-buttons"><div class="button small mm-fi-reset"><div class="label">Wyśrodkuj okno</div></div></div>
+      <div class="mm-hint">Pokazuje, kto był na mapie przed Tobą, którym z kolei jesteś i kto wszedł po Tobie (z godziną).
+        Gra nie podaje, kiedy weszli gracze, którzy już byli na mapie – są oznaczeni „przed Tobą”.
+        Kto zejdzie z mapy, wypada z listy. Pierwszy gracz ma złoty numer.</div>`;
+    const q = (s) => el.querySelector(s);
+    const boxes = { 'mm-fi-win': 'window', 'mm-fi-others': 'onlyOthers', 'mm-fi-labels': 'labels' };
+    const sync = () => { for (const [id, k] of Object.entries(boxes)) q('#' + id).checked = !!cfg[k]; };
+    for (const [id, k] of Object.entries(boxes)) q('#' + id).addEventListener('change', (e) => { cfg[k] = e.target.checked; saveAddons(); firstAddon.refresh(); sync(); });
+    q('.mm-fi-reset').addEventListener('click', () => {
+      cfg.pos = null; saveAddons();
+      const b = document.querySelector('.mm-first'); if (b) b.remove();
+      firstAddon.refresh();
+    });
+    sync();
+    return { el, sync };
+  }
+
+  function buildAotPane() {
+    const cfg = addons.aot;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">AoT – Attack on Titan</div>
+      ${cbx('mm-aot-on', 'Włączony')}
+      ${cbx('mm-aot-battle', 'Pokaż w walce (poza walką okno jest ukryte)')}
+      <div class="mm-buttons">
+        <div class="button small mm-aot-reset"><div class="label">Wyśrodkuj okno</div></div>
+        <div class="button small mm-aot-diag"><div class="label">Kopiuj dane ostatniej walki</div></div>
+      </div>
+      <div class="mm-hint mm-aot-status"></div>
+      <div class="mm-hint">Okno pokazuje pierwszego żyjącego wroga: nazwę, poziom, profesję, zdrowie, zbity pancerz,
+        nałożone klątwy / oślepienia / ogłuszenia / wytrącenia / spowolnienia / piętno, umiejętności rzucone przez wroga,
+        leczenia drużyny, ostatni ratunek, dotyk anioła i punkty kombinacji. Okno przeciągasz za nagłówek.<br>
+        Czasy trwania efektów, odporności i informacje w tipach dojdą po wysłaniu danych z walki z tytanem.</div>`;
+    const q = (s) => el.querySelector(s);
+    let msg = '';
+    const sync = () => {
+      q('#mm-aot-on').checked = !!cfg.enabled;
+      q('#mm-aot-battle').checked = !!cfg.onlyBattle;
+      q('.mm-aot-status').textContent = msg || ((aot.hooked() ? 'Podłączony do danych walki.' : 'Czekam na grę…')
+        + ` Znane umiejętności (czasy trwania): ${aot.knownSkills()} – także od innych graczy z dodatkiem.`);
+    };
+    q('#mm-aot-on').addEventListener('change', (e) => { cfg.enabled = e.target.checked; msg = ''; saveAddons(); sync(); });
+    q('#mm-aot-battle').addEventListener('change', (e) => { cfg.onlyBattle = e.target.checked; msg = ''; saveAddons(); sync(); });
+    q('.mm-aot-reset').addEventListener('click', () => {
+      cfg.pos = null; saveAddons();
+      const b = document.querySelector('.mm-aot'); if (b) b.remove();
+      msg = 'Okno wróci na domyślne miejsce.'; sync();
+    });
+    q('.mm-aot-diag').addEventListener('click', () => {
+      const lb = aot.lastBattle();
+      if (!lb) { msg = 'Nie było jeszcze walki od wejścia do gry.'; sync(); return; }
+      const text = JSON.stringify(lb);
+      const fail = () => { console.log('[Dyktator manager] AoT – dane walki', text); msg = 'Nie udało się skopiować – dane są w konsoli (F12).'; sync(); };
+      try { navigator.clipboard.writeText(text).then(() => { msg = `Skopiowano dane walki (${lb.packets.length} pakietów) – wklej je w rozmowie.`; sync(); }, fail); }
+      catch (e) { fail(); }
+    });
+    sync();
+    return { el, sync };
+  }
+
+  function buildRewardsPane() {
+    const cfg = addons.rewards;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">Nagrody +</div>
+      ${cbx('mm-rw-login', 'Po wejściu do gry pokaż okno, jeśli czeka nagroda')}
+      ${cbx('mm-rw-news', 'Darmowe pakiety na początku okna Aktualności')}
+      <div class="mm-buttons"><div class="button small green mm-rw-check"><div class="label">Sprawdź</div></div></div>
+      <div class="mm-hint mm-rw-status"></div>
+      <div class="mm-hint">Sprawdza dzisiejszą nagrodę z kalendarza wydarzenia i darmowe pakiety (0 SŁ) w Aktualnościach.
+        „Odbierz” odbiera wszystko jednym kliknięciem, „Nie teraz” zostawia na później.<br>
+        Zaległe dni kalendarza i płatne pakiety kosztują – tych dodatek nigdy nie rusza.</div>`;
+    const q = (s) => el.querySelector(s);
+    const sync = () => {
+      q('#mm-rw-login').checked = !!cfg.onLogin;
+      q('#mm-rw-news').checked = !!cfg.newsFreeFirst;
+      q('.mm-rw-status').textContent = rewardsAddon.status();
+    };
+    q('#mm-rw-login').addEventListener('change', (e) => { cfg.onLogin = e.target.checked; saveAddons(); sync(); });
+    q('#mm-rw-news').addEventListener('change', (e) => { cfg.newsFreeFirst = e.target.checked; saveAddons(); sync(); });
+    q('.mm-rw-check').addEventListener('click', () => { rewardsAddon.check().then(sync); sync(); });
+    sync();
+    return { el, sync };
+  }
+
+  function buildRelogPane() {
+    const cfg = addons.relog;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">RelogWindow</div>
+      ${cbx('mm-rl-on', 'Przypnij okno przelogowania do górnego paska')}
+      <div class="mm-hint mm-rl-state"></div>
+      <div class="mm-hint">Na pasku, za przyciskami, widać same outfity postaci – kliknięcie przelogowuje jak w oknie gry.
+        Strzałka ▾ rozwija listę światów i przycisk „Wyloguj”, kliknięcie obok – zwija.<br>
+        Jeśli okna nie ma, otwórz raz „Okno przelogowywania” w grze – dodatek sam je przypnie.</div>`;
+    const q = (s) => el.querySelector(s);
+    const sync = () => {
+      q('#mm-rl-on').checked = !!cfg.enabled;
+      const has = !!document.querySelector('.relogger-window');
+      q('.mm-rl-state').textContent = !cfg.enabled ? '' : has ? 'Okno przelogowania jest przypięte do paska.' : 'Okno przelogowania nie jest teraz otwarte w grze.';
+    };
+    q('#mm-rl-on').addEventListener('change', (e) => { cfg.enabled = e.target.checked; saveAddons(); relogDock.refresh(); sync(); });
+    sync();
+    return { el, sync };
+  }
+
+  function buildPartyPane() {
+    const cfg = addons.party;
+    const el = document.createElement('div');
+    const num = (k, min, max) => `<input type="number" class="mm-num" data-pn="${k}" min="${min}" max="${max}">`;
+    el.innerHTML = `
+      <div class="mm-h">Rozwiązywanie grupy</div>
+      ${cbx('mm-pt-battle', 'Rozwiązuj grupę po zakończeniu walki')}
+      <div class="mm-sub">${PARTY_FOES.map(([k, n]) => cbx('mm-pt-foe-' + k, n)).join('')}</div>
+      <div class="mm-inl">${cbx('mm-pt-timer', 'Rozwiązuj grupę po')} ${num('timerMin', 1, 999)} min</div>
+      <div class="mm-hint">Działa tylko u dowódcy. Po walce z łupem grupa rozwiązuje się dopiero po jego wybraniu.
+        Czas liczy się od powstania grupy.</div>
+
+      <div class="mm-h">Zapraszanie klawiszem V</div>
+      <div class="mm-inl">${cbx('mm-pt-limit', 'Nie więcej niż')} ${num('limit', 2, 10)} osób w grupie</div>
+      <div class="mm-inl">${cbx('mm-pt-range', 'Przedział grupowania')} ${num('lvlMin', 1, 999)} – ${num('lvlMax', 1, 999)}</div>
+      ${cbx('mm-pt-clan', 'Zapraszaj z obszaru całej mapy członków klanu')}
+      ${cbx('mm-pt-friends', 'Zapraszaj z obszaru całej mapy przyjaciół')}
+      ${cbx('mm-pt-allies', 'Zapraszaj z obszaru całej mapy sojuszników klanu')}
+      <div class="mm-hint">Gdy któraś z dwóch pierwszych opcji jest włączona, V zaprasza po jednej osobie
+        (najpierw klan, potem przyjaciele, potem sojusznicy). Gdy obie są wyłączone – V działa jak w grze.</div>
+
+      <div class="mm-buttons">
+        <div class="button small mm-pt-test"><div class="label">Zaproś teraz</div></div>
+        <div class="button small mm-pt-diag"><div class="label">Kopiuj dane do diagnozy</div></div>
+      </div>
+      <div class="mm-hint mm-party-status"></div>`;
+    const q = (s) => el.querySelector(s);
+    const boxes = {
+      'mm-pt-battle': 'afterBattle', 'mm-pt-timer': 'timerOn', 'mm-pt-limit': 'limitOn', 'mm-pt-range': 'rangeOn',
+      'mm-pt-clan': 'invClan', 'mm-pt-friends': 'invFriends', 'mm-pt-allies': 'invAllies',
+    };
+    let msg = '';
+    const sync = () => {
+      for (const [id, k] of Object.entries(boxes)) q('#' + id).checked = !!cfg[k];
+      for (const [k] of PARTY_FOES) q('#mm-pt-foe-' + k).checked = !!(cfg.foes && cfg.foes[k]);
+      el.querySelectorAll('[data-pn]').forEach((i) => { if (document.activeElement !== i) i.value = cfg[i.dataset.pn]; });
+      q('.mm-sub').style.opacity = cfg.afterBattle ? '1' : '.45';
+      q('.mm-party-status').textContent = msg || partyAddon.status();
+    };
+    for (const [id, k] of Object.entries(boxes)) q('#' + id).addEventListener('change', (e) => { cfg[k] = e.target.checked; msg = ''; saveAddons(); sync(); });
+    for (const [k] of PARTY_FOES) {
+      q('#mm-pt-foe-' + k).addEventListener('change', (e) => { cfg.foes = Object.assign({}, cfg.foes, { [k]: e.target.checked }); saveAddons(); sync(); });
+    }
+    el.querySelectorAll('[data-pn]').forEach((i) => i.addEventListener('change', () => {
+      const v = Math.round(Number(i.value));
+      cfg[i.dataset.pn] = Math.min(+i.max, Math.max(+i.min, isFinite(v) ? v : +i.min));
+      saveAddons(); sync();
+    }));
+    q('.mm-pt-test').addEventListener('click', () => { msg = ''; partyAddon.invite().then(sync); });
+    q('.mm-pt-diag').addEventListener('click', () => {
+      const text = JSON.stringify(partyAddon.diagnose(), null, 1);
+      const done = () => { msg = 'Skopiowano – wklej to w rozmowie.'; sync(); };
+      try { navigator.clipboard.writeText(text).then(done, () => { console.log('[Dyktator manager] diagnoza grupy', text); msg = 'Nie udało się skopiować – dane są w konsoli (F12).'; sync(); }); }
+      catch (e) { console.log('[Dyktator manager] diagnoza grupy', text); msg = 'Dane są w konsoli (F12).'; sync(); }
+    });
+    sync();
+    return { el, sync };
   }
 
   function buildAuraPane() {
@@ -3113,10 +5734,19 @@
     // zakładki: Motyw + trzy dodatki
     const panes = [
       { id: 'theme', name: 'Motyw', el, sync: () => {} },
+      Object.assign({ id: 'frames', name: 'Ramki' }, buildFramesPane()),
       Object.assign({ id: 'colossus', name: 'Kolosy' }, buildColossusPane()),
       Object.assign({ id: 'notif', name: 'Notyfikator' }, buildNotifPane()),
       Object.assign({ id: 'loot', name: 'Klepanie' }, buildLootPane()),
       Object.assign({ id: 'aura', name: 'Neony' }, buildAuraPane()),
+      Object.assign({ id: 'party', name: 'Grupa' }, buildPartyPane()),
+      Object.assign({ id: 'relog', name: 'RelogWindow' }, buildRelogPane()),
+      Object.assign({ id: 'rewards', name: 'Nagrody +' }, buildRewardsPane()),
+      Object.assign({ id: 'aot', name: 'AoT' }, buildAotPane()),
+      Object.assign({ id: 'first', name: 'Kto pierwszy' }, buildFirstPane()),
+      Object.assign({ id: 'split', name: 'Podział grup' }, buildSplitPane()),
+      Object.assign({ id: 'wheel', name: 'Koło losu' }, buildWheelPane()),
+      Object.assign({ id: 'trade', name: 'Handel' }, buildTradePane()),
     ];
     const root = document.createElement('div');
     root.className = 'mm-settings';
@@ -3240,7 +5870,7 @@
         clearInterval(timer);
         try { addWidget(); } catch (e) { console.warn('[Dyktator manager] nie udało się dodać przycisku', e); }
         // dodatki – każdy w osobnym try, żeby błąd jednego nie zatrzymał pozostałych
-        [colossus, lootPanel, auras].forEach((a) => {
+        [colossus, lootPanel, auras, partyAddon, relogDock, rewardsAddon, aot, firstAddon, tradeAddon].forEach((a) => {
           try { a.start(); } catch (e) { console.warn('[Dyktator manager] dodatek nie wystartował', e); }
         });
         // gra przebudowuje paski (np. zmiana rozdzielczości) – co 3 s sprawdzamy, czy przycisk jest
