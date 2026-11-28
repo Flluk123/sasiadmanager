@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      6.19.0
+// @version      6.20.2
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -45,6 +45,8 @@
     hudPos: 'column',    // 'column' = nad ekwipunkiem, 'bottom' = na dole nad slotami
     hudPortrait: 'auto', // 'auto' = jak w układzie, 'show' = pokaż postać, 'hide' = ukryj
     hudSlots: 'auto',    // 'auto' = jak w układzie, 'merged' = razem na środku, 'split' = po bokach
+    hudBattle: 'stack',  // karta „na dole” w walce: 'stack' = pasek życia pod oknem walki, 'move' = obok okna walki, 'hide' = schowaj, 'stay' = zostaw
+    hudBattleV: 2,
     frameStyle: 'auto',  // ramki przedmiotów: 'auto' = pod układ HUD, 'game' = z gry, albo styl z FRAME_STYLES
     frameFx: 'auto',     // efekt ramek: 'auto' = pod układ HUD, 'none' albo efekt z FRAME_FX
     frameFxScope: 'leg', // które ramki animować: 'leg' = legendy i artefakty, 'her' = od heroików, 'all' = wszystkie
@@ -135,6 +137,9 @@
     if (settings.frameAnim === false && settings.frameFx === 'auto') settings.frameFx = 'none';
     delete settings.frameAnim;
   }
+  // 6.20.0 zapisywało domyślnie „przesuń obok okna walki” – od 6.20.1 domyślnie „Dopasuj”
+  // (sprawdzamy surowy zapis – po złączeniu z DEFAULTS hudBattleV jest zawsze 2)
+  if ((store.get(STORAGE_KEY) || {}).hudBattleV !== 2) { settings.hudBattle = 'stack'; settings.hudBattleV = 2; saveSettings(); }
 
   /* ===================== KOLORY ===================== */
 
@@ -1112,10 +1117,53 @@
   html.mm-hud-panel { --mm-hud-h: 100px; }
   /* opcja „Paski życia/EXP: Na dole” – kolumna zostaje jak w grze, karta stoi nad slotami */
   html.mm-hud-panel.mm-hud-bottom { --mm-hud-h: 0px !important; }
-  html.mm-hud-bottom .mm-hud {
+  /* (html.mm-hud-panel w selektorze – mocniejszy niż „top” ustawiony w układach Templar/Fantasy/Orient/Arena) */
+  html.mm-hud-panel.mm-hud-bottom .mm-hud {
     top: auto; left: 50%; width: 320px; margin-left: -160px;
     bottom: calc(40px * var(--mm-slot-scale, 1.3) + 12px);
+    transition: width .25s ease, margin-left .25s ease;
   }
+  /* W walce (tryb „Dopasuj”): karta zwęża się do paska z nickiem i życiem na szerokość okna walki,
+     a okno walki stoi tuż nad nią (wysokość liczy skrypt) – wygląda jak jeden panel, nic nie przeskakuje */
+  html.mm-hud-panel.mm-hud-bottom .mm-hud.mm-hud-compact {
+    width: var(--mm-battle-w, 532px); margin-left: calc(var(--mm-battle-w, 532px) / -2);
+    height: auto !important; min-height: 0 !important; padding-top: 6px !important; padding-bottom: 6px !important;
+  }
+  .mm-hud.mm-hud-compact .mm-hud-left,
+  .mm-hud.mm-hud-compact .mm-hud-sys,
+  .mm-hud.mm-hud-compact > .lagmeter,
+  .mm-hud.mm-hud-compact .mm-hud-row[title="Doświadczenie"],
+  .mm-hud.mm-hud-compact .mm-hud-row[title="Wyczerpanie"] { display: none !important; }
+  .mm-hud.mm-hud-compact .mm-hud-body { flex-direction: row; align-items: center; gap: 12px; }
+  .mm-hud.mm-hud-compact .mm-hud-head { flex: 0 0 auto; max-width: 40%; }
+  .mm-hud.mm-hud-compact .mm-hud-nick { padding-right: 0; }
+  .mm-hud.mm-hud-compact .mm-hud-row { flex: 1 1 0; min-width: 0; }
+  /* w wąskim pasku: zamiast nazw same ikonki i wartości (nazwy się nie mieściły) */
+  .mm-hud.mm-hud-compact .mm-hud-label {
+    font-size: 0 !important; justify-content: flex-start !important; gap: 4px; white-space: nowrap; overflow: hidden;
+  }
+  .mm-hud.mm-hud-compact .mm-hud-label b { font-size: 10px !important; letter-spacing: 0; }
+  .mm-hud.mm-hud-compact .mm-hud-label::before { font-size: 10px; line-height: 1; letter-spacing: 0; text-shadow: 0 0 4px currentColor; }
+  .mm-hud.mm-hud-compact .mm-hud-row[title="Życie"] .mm-hud-label::before { content: "❤"; color: #ff5a5a; }
+  .mm-hud.mm-hud-compact .mm-hud-row[title="Energia"] .mm-hud-label::before { content: "⚡"; color: #ffe066; }
+  .mm-hud.mm-hud-compact .mm-hud-row[title="Mana"] .mm-hud-label::before { content: "◆"; color: #7fc4ff; }
+  /* energia i mana – tylko w pasku pod oknem walki (wartości przepisuje skrypt z pasków gry) */
+  .mm-hud .mm-hud-bbrow, .mm-hud.mm-hud-compact .mm-hud-bbrow.mm-bb-off { display: none !important; }
+  .mm-hud.mm-hud-compact .mm-hud-bbrow { display: flex !important; }
+  .mm-hud .mm-hud-energy > i {
+    background: linear-gradient(180deg, rgba(255,255,255,.4), transparent 50%), var(--bb-energy, linear-gradient(90deg, #b8961a, #f3d34a)) !important;
+    box-shadow: 0 0 6px var(--bb-energy-glow, rgba(243,211,74,.6)) !important;
+  }
+  .mm-hud .mm-hud-mana > i {
+    background: linear-gradient(180deg, rgba(255,255,255,.4), transparent 50%), var(--bb-mana, linear-gradient(90deg, #1d6bbd, #5fb4ff)) !important;
+    box-shadow: 0 0 6px var(--bb-mana-glow, rgba(95,180,255,.6)) !important;
+  }
+  /* paski gry pod spodem chowamy (visibility – skrypt dalej odczytuje ich szerokość) */
+  html.mm-hb-stack.mm-in-battle .bottom-panel-of-bottom-positioner .battle-bars-wrapper { visibility: hidden !important; }
+  html.mm-hb-stack.mm-in-battle .interface-layer .battle-controller { bottom: var(--mm-battle-bottom, 60px) !important; }
+  /* karta „na dole” w walce: obok okna walki (pozycję liczy skrypt) albo schowana */
+  .mm-hud.mm-hud-dodge { left: var(--mm-dx) !important; top: var(--mm-dy) !important; bottom: auto !important; margin-left: 0 !important; }
+  .mm-hud.mm-hud-hidden { display: none !important; }
   /* opcja „Postać obok pasków” – nadpisuje to, co ustawia układ */
   html.mm-portrait-hide .mm-hud-left { display: none !important; }
   html.mm-portrait-show .mm-hud-left { display: flex !important; }
@@ -2153,6 +2201,78 @@
   }
 
   /* =====================================================================
+     Okno walki (panel na dole) w stylu wybranego układu HUD – te same zmienne --llw-* co zakładki;
+     w Klasycznym / Karcie postaci (bez zmiennych) – kolory motywu
+     ===================================================================== */
+  html.mm-on .battle-controller .graphics .battle-border {
+    border: var(--llw-bw-battle, 3px) solid transparent !important; border-image-source: none !important;
+    background:
+      var(--llw-inner, linear-gradient(180deg, var(--mm-bg-2), var(--mm-bg))) padding-box,
+      var(--llw-rim, linear-gradient(var(--mm-border), var(--mm-border))) border-box !important;
+    border-radius: var(--llw-radius, var(--mm-radius)) !important; clip-path: var(--llw-clip, none);
+    filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)) drop-shadow(0 0 5px var(--llw-glow, transparent));
+  }
+  html.mm-on .battle-controller .graphics .timer-graphic,
+  html.mm-on .battle-controller .graphics .bottom-graphic { background: none !important; border-image-source: none !important; }
+  html.mm-on .battle-controller .graphics .middle-graphic {
+    background: rgba(0,0,0,.35) !important; border-image-source: none !important; border-color: transparent !important;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--llw-hi, var(--mm-accent)) 35%, transparent), inset 0 0 14px rgba(0,0,0,.6);
+    border-radius: calc(var(--llw-radius, var(--mm-radius)) * .6);
+  }
+  html.mm-on .battle-controller .graphics .divide-wood {
+    width: 2px !important; background: var(--llw-rim, linear-gradient(var(--mm-border), var(--mm-border))) !important;
+    border-image-source: none !important; border: 0 !important; opacity: .8;
+  }
+  html.mm-on .battle-controller .graphics .bottom-graphic {
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--llw-hi, var(--mm-accent)) 45%, transparent), transparent) center top / 90% 1px no-repeat !important;
+  }
+  html.mm-on .battle-controller .battle-content .nick { color: var(--llw-text, var(--mm-text)) !important; font: var(--llw-font, bold 12px Arial, sans-serif); text-transform: var(--llw-tt, none); letter-spacing: var(--llw-ls, 0); text-shadow: var(--llw-ts, 0 1px 0 #000), 0 1px 2px #000; }
+  html.mm-on .battle-controller .battle-content .time-wrapper .time-progress-bar { background: rgba(0,0,0,.5) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--llw-hi, var(--mm-accent)) 40%, transparent); }
+  html.mm-on .battle-controller .battle-content .time-wrapper .time-progress-bar .time-inner { background: var(--llw-hi, var(--mm-accent)) !important; box-shadow: 0 0 6px var(--llw-glow, var(--mm-glow)); }
+  html.mm-on .battle-controller .battle-content .time-wrapper .time-progress-bar.too-close .time-inner { background: #e5484d !important; box-shadow: 0 0 6px #e5484d; }
+  /* paski energii i many na dole w walce (.battle-bars-wrapper) – bez grafik gry, ramka i kolory układu HUD */
+  html.mm-on .bottom-panel-of-bottom-positioner .battle-bars-wrapper .battle-bar .background,
+  html.mm-on .bottom-panel-of-bottom-positioner .battle-bars-wrapper .battle-bar .overlay { background: none !important; }
+  html.mm-on .bottom-panel-of-bottom-positioner .battle-bars-wrapper .battle-bar .bar-overflow {
+    border: 2px solid transparent; margin: -2px 0 0 -2px !important; border-radius: var(--llw-bar-r, 3px);
+    background:
+      linear-gradient(rgba(0,0,0,.7), rgba(0,0,0,.7)) padding-box,
+      var(--llw-rim, linear-gradient(var(--mm-border, #6b5a3a), var(--mm-border, #6b5a3a))) border-box;
+    box-shadow: 0 0 0 1px #050505, 0 2px 6px rgba(0,0,0,.6), 0 0 6px var(--llw-glow, transparent);
+  }
+  html.mm-on .bottom-panel-of-bottom-positioner .battle-bars-wrapper .battle-bar .bar-overflow .inner { height: 100%; }
+  html.mm-on .bottom-panel-of-bottom-positioner .battle-bars-wrapper .battle-bar.energy .bar-overflow .inner {
+    background: linear-gradient(180deg, rgba(255,255,255,.45), transparent 50%), var(--bb-energy, linear-gradient(90deg, #b8961a, #f3d34a)) !important;
+    box-shadow: 0 0 6px var(--bb-energy-glow, rgba(243,211,74,.6));
+  }
+  html.mm-on .bottom-panel-of-bottom-positioner .battle-bars-wrapper .battle-bar.mana .bar-overflow .inner {
+    background: linear-gradient(180deg, rgba(255,255,255,.45), transparent 50%), var(--bb-mana, linear-gradient(90deg, #1d6bbd, #5fb4ff)) !important;
+    box-shadow: 0 0 6px var(--bb-mana-glow, rgba(95,180,255,.6));
+  }
+  html.mm-on .bottom-panel-of-bottom-positioner .battle-bars-wrapper .battle-bar .values {
+    color: var(--llw-text, var(--mm-text, #eee)) !important; font-weight: bold; font-size: 10px; text-shadow: 0 1px 0 #000, 0 0 3px #000;
+  }
+  /* ikonki zamiast kółek z grafiki gry: ⚡ energia (z prawej), ◆ mana (z lewej) */
+  html.mm-on .bottom-panel-of-bottom-positioner .battle-bars-wrapper .battle-bar::before {
+    position: absolute; top: 3px; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font: bold 11px/1 Arial, sans-serif; background: radial-gradient(circle at 40% 35%, #333, #000 75%);
+    box-shadow: 0 0 0 2px var(--llw-hi, var(--mm-accent, #e0a33a)), 0 0 6px var(--llw-glow, transparent); z-index: 1;
+  }
+  html.mm-on .bottom-panel-of-bottom-positioner .battle-bars-wrapper .battle-bar.energy::before { content: "⚡"; left: 170px; color: #ffe066; }
+  html.mm-on .bottom-panel-of-bottom-positioner .battle-bars-wrapper .battle-bar.mana::before { content: "◆"; left: 66px; color: #7fc4ff; }
+  html.mm-hud-pixel.mm-on .bottom-panel-of-bottom-positioner .battle-bars-wrapper .battle-bar::before { border-radius: 0; }
+  /* kolory energii / many pod układy */
+  html.mm-hud-cyber   { --bb-energy: linear-gradient(90deg, #c9c000, #f8ef02); --bb-energy-glow: rgba(248,239,2,.7); --bb-mana: linear-gradient(90deg, #0077ff, #00f0ff); --bb-mana-glow: rgba(0,240,255,.7); --llw-bar-r: 0; }
+  html.mm-hud-dusk    { --bb-energy: linear-gradient(90deg, #fb923c, #fde68a); --bb-energy-glow: rgba(251,146,60,.6); --bb-mana: linear-gradient(90deg, #7c3aed, #c084fc); --bb-mana-glow: rgba(192,132,252,.7); --llw-bar-r: 6px; }
+  html.mm-hud-pixel   { --bb-energy: linear-gradient(#f6c35b, #e8a33c); --bb-energy-glow: transparent; --bb-mana: linear-gradient(#5f8fff, #3f6fdf); --bb-mana-glow: transparent; --llw-bar-r: 0; }
+  html.mm-hud-hex     { --bb-energy: linear-gradient(90deg, #ff9a3c, #ffd166); --bb-energy-glow: rgba(255,154,60,.6); --bb-mana: linear-gradient(90deg, #8b2cf5, #ff2bd6); --bb-mana-glow: rgba(255,43,214,.7); --llw-bar-r: 0; }
+  html.mm-hud-templar { --bb-energy: linear-gradient(90deg, #9a7433, #ecd497); --bb-energy-glow: rgba(236,212,151,.5); --bb-mana: linear-gradient(90deg, #1b4756, #6fcfe6); --bb-mana-glow: rgba(159,227,240,.6); --llw-bar-r: 1px; }
+  html.mm-hud-fantasy { --bb-energy: linear-gradient(90deg, #a88a4a, #f3d27a); --bb-energy-glow: rgba(243,210,122,.5); --bb-mana: linear-gradient(90deg, #143d63, #4fb6e8); --bb-mana-glow: rgba(79,182,232,.5); --llw-bar-r: 4px; }
+  html.mm-hud-orient  { --bb-energy: linear-gradient(90deg, #8f8358, #f1d27a); --bb-energy-glow: rgba(241,210,122,.5); --bb-mana: linear-gradient(90deg, #18306b, #5a8ff0); --bb-mana-glow: rgba(90,143,240,.5); --llw-bar-r: 2px; }
+  html.mm-hud-arena   { --bb-energy: linear-gradient(90deg, #785a28, #f0d48a); --bb-energy-glow: rgba(240,212,138,.5); --bb-mana: linear-gradient(90deg, #0b2f66, #0ac8b9); --bb-mana-glow: rgba(10,200,185,.6); --llw-bar-r: 0; }
+  html.mm-hud-pixel.mm-on .battle-controller .graphics .battle-border { filter: none; box-shadow: inset 3px 3px 0 rgba(255,255,255,.18), inset -3px -3px 0 rgba(0,0,0,.45), 3px 3px 0 #2b2b2b; }
+
+  /* =====================================================================
      RelogWindow – okno przelogowania gry przypięte do górnego paska
      ===================================================================== */
   .relogger-window.mm-rl-docked {
@@ -3157,6 +3277,14 @@
             <div class="mm-hud-label">Wyczerpanie <b data-v="ttl"></b></div>
             <div class="mm-hud-bar mm-hud-ttl"><i></i></div>
           </div>
+          <div class="mm-hud-row mm-hud-bbrow" data-bb="energy" title="Energia">
+            <div class="mm-hud-label">⚡ Energia <b data-v="energy"></b></div>
+            <div class="mm-hud-bar mm-hud-energy"><i></i></div>
+          </div>
+          <div class="mm-hud-row mm-hud-bbrow" data-bb="mana" title="Mana">
+            <div class="mm-hud-label">◆ Mana <b data-v="mana"></b></div>
+            <div class="mm-hud-bar mm-hud-mana"><i></i></div>
+          </div>
           <div class="mm-hud-sys"></div>
         </div>`;
       lastImg = '';
@@ -3284,6 +3412,57 @@
         ? `!! KRYTYCZNE ŻYCIE // ${Math.round(hp / maxhp * 100)}%`
         : `SEKTOR // ${(map && map.name) || '???'}${pos}`);
       drawPortrait(d);
+      dodge();
+    }
+
+    /* W walce okno walki gry stoi na dole na środku – karta ustawiona „na dole” je zasłaniała.
+       Ustawienie hudBattle: 'move' = przesuń kartę obok okna walki (z lewej, z prawej, a gdy brak miejsca – nad nie),
+       'hide' = schowaj kartę na czas walki, 'stay' = zostaw jak jest. */
+    function dodge() {
+      const root = document.documentElement;
+      const bc = document.querySelector('.interface-layer .battle-controller');
+      const inBattle = !!(bc && bc.offsetWidth > 0 && getComputedStyle(bc).display !== 'none');
+      root.classList.toggle('mm-in-battle', inBattle);
+      const mode = settings.hudBattle || 'stack';
+      const on = inBattle && settings.hudPos === 'bottom' && mode !== 'stay';
+      el.classList.toggle('mm-hud-hidden', on && mode === 'hide');
+      // „Dopasuj”: karta = pasek życia na szerokość okna walki, okno walki tuż nad nią
+      const stack = on && mode === 'stack';
+      el.classList.toggle('mm-hud-compact', stack);
+      root.classList.toggle('mm-hb-stack', stack);
+      if (stack) {
+        // energia i mana: przepisujemy z pasków gry (te chowamy – stały pod naszym paskiem)
+        const bbw = document.querySelector('.bottom-panel-of-bottom-positioner .battle-bars-wrapper');
+        const bbOn = !!(bbw && getComputedStyle(bbw).display !== 'none');
+        for (const k of ['energy', 'mana']) {
+          const bar = bbOn ? bbw.querySelector('.battle-bar.' + k) : null;
+          const row = el.querySelector(`[data-bb="${k}"]`);
+          row.classList.toggle('mm-bb-off', !bar);
+          if (!bar) continue;
+          const box = bar.querySelector('.bar-overflow'), inner = box && box.querySelector('.inner');
+          const frac = inner && box.clientWidth ? inner.offsetWidth / box.clientWidth : 0;
+          setBar('.mm-hud-' + k, frac);
+          const v = bar.querySelector('.values');
+          setText(k, v ? v.textContent.replace(/\s+/g, ' ').trim() : '');
+        }
+        root.style.setProperty('--mm-battle-w', bc.offsetWidth + 'px');
+        const parent = bc.offsetParent || bc.parentElement;
+        const gap = Math.round(parent.getBoundingClientRect().bottom - el.getBoundingClientRect().top + 6);
+        if (gap > 0) root.style.setProperty('--mm-battle-bottom', gap + 'px');
+      }
+      if (!on || mode !== 'move') { el.classList.remove('mm-hud-dodge'); return; }
+      const b = bc.getBoundingClientRect();
+      const host = el.offsetParent || el.parentElement, hr = host.getBoundingClientRect(); // left/top liczą się od niego
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const lc = document.querySelector('.interface-layer > .left-column'), rc = document.querySelector('.interface-layer > .right-column');
+      const minX = (lc ? lc.getBoundingClientRect().right : 0) + 6, maxX = (rc ? rc.getBoundingClientRect().left : innerWidth) - 6;
+      let x, y;
+      if (b.left - w - 8 >= minX) { x = b.left - w - 8; y = b.bottom - h; }
+      else if (b.right + 8 + w <= maxX) { x = b.right + 8; y = b.bottom - h; }
+      else { x = b.left + (b.width - w) / 2; y = b.top - h - 10; }
+      el.style.setProperty('--mm-dx', Math.round(x - hr.left - host.clientLeft) + 'px');
+      el.style.setProperty('--mm-dy', Math.round(y - hr.top - host.clientTop) + 'px');
+      el.classList.add('mm-hud-dodge');
     }
 
     // Portret: wycinamy JEDNĄ klatkę stroju (pierwszą – postać przodem) i rysujemy ją na małym płótnie.
@@ -6945,6 +7124,9 @@
       <div class="mm-hud-opts">
         <div class="mm-row">Paski życia/EXP <select class="mm-select" data-k="hudPos">
           <option value="column">Nad ekwipunkiem</option><option value="bottom">Na dole, nad slotami</option></select></div>
+        <div class="mm-row">Na dole w walce <select class="mm-select" data-k="hudBattle">
+          <option value="stack">Dopasuj (pasek życia pod walką)</option><option value="move">Przesuń obok okna walki</option>
+          <option value="hide">Schowaj</option><option value="stay">Zostaw</option></select></div>
         <div class="mm-row">Postać obok pasków <select class="mm-select" data-k="hudPortrait">
           <option value="auto">Jak w układzie</option><option value="show">Pokaż</option><option value="hide">Ukryj</option></select></div>
         <div class="mm-row">Sloty 1–8 <select class="mm-select" data-k="hudSlots">
