@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      6.23.0
+// @version      6.26.1
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -1162,6 +1162,7 @@
   /* paski gry pod spodem chowamy (visibility – skrypt dalej odczytuje ich szerokość) */
   html.mm-hb-stack.mm-in-battle .bottom-panel-of-bottom-positioner .battle-bars-wrapper { visibility: hidden !important; }
   html.mm-hb-stack.mm-in-battle .interface-layer .battle-controller { bottom: var(--mm-battle-bottom, 60px) !important; }
+  html.mm-skp-stack .interface-layer .bottom-panel-of-bottom-positioner .additional-skill-panel { bottom: var(--mm-skp-bottom, 62px) !important; }
   /* karta „na dole” w walce: obok okna walki (pozycję liczy skrypt) albo schowana */
   .mm-hud.mm-hud-dodge { left: var(--mm-dx) !important; top: var(--mm-dy) !important; bottom: auto !important; margin-left: 0 !important; }
   .mm-hud.mm-hud-hidden { display: none !important; }
@@ -3484,8 +3485,24 @@
       el.classList.toggle('mm-hud-hidden', on && mode === 'hide');
       // „Dopasuj”: karta = pasek życia na szerokość okna walki, okno walki tuż nad nią
       const stack = on && mode === 'stack';
-      el.classList.toggle('mm-hud-compact', stack);
+      // okno umiejętności: gra pokazuje nad dolnym paskiem panel „Przeciągnij umiejętności tutaj…” (.additional-skill-panel)
+      // – karta „na dole” go zasłaniała. Tak jak przy walce: karta wąska, panel tuż nad nią.
+      const sp = !inBattle && settings.hudPos === 'bottom' && mode !== 'stay'
+        ? document.querySelector('.interface-layer.show-skills-window .bottom-panel-of-bottom-positioner .additional-skill-panel') : null;
+      const skOn = !!(sp && sp.offsetWidth > 0 && getComputedStyle(sp).display !== 'none');
+      el.classList.toggle('mm-hud-compact', stack || skOn);
       root.classList.toggle('mm-hb-stack', stack);
+      root.classList.toggle('mm-skp-stack', skOn);
+      if (skOn) {
+        el.querySelectorAll('[data-bb]').forEach((r) => r.classList.add('mm-bb-off'));
+        root.style.setProperty('--mm-battle-w', sp.offsetWidth + 'px');
+        const parent = sp.offsetParent || sp.parentElement;
+        const bd = sp.querySelector('.additional-skill-panel-border');
+        // ramka panelu wystaje pod niego (bottom: -34px) – liczymy ją, żeby nie weszła na kartę
+        const over = bd ? Math.max(0, Math.round(bd.getBoundingClientRect().bottom - sp.getBoundingClientRect().bottom)) : 0;
+        const gap = Math.round(parent.getBoundingClientRect().bottom - el.getBoundingClientRect().top + 6 + over);
+        if (gap > 0) root.style.setProperty('--mm-skp-bottom', gap + 'px');
+      }
       if (stack) {
         // energia i mana: przepisujemy z pasków gry (te chowamy – stały pod naszym paskiem)
         const bbw = document.querySelector('.bottom-panel-of-bottom-positioner .battle-bars-wrapper');
@@ -3662,7 +3679,10 @@
     // Na start wszystkie wyłączone – każdy włącza sobie, co chce (zapisane wybory zostają).
     enabled: {
       colossus: false, notif: false, loot: false, aura: false, party: false, relog: false,
-      rewards: false, aot: false, first: false, split: false, wheel: false, trade: false, llw: false, today: false,
+      rewards: false, aot: false, first: false, split: false, wheel: false, trade: false, llw: false, today: false, skillsets: false,
+    },
+    skillsets: {           // Zestawy umiejętności
+      list: [],            // zapisane zestawy { v, name, prof, lvl, at, skills: [[id, poziom, nazwa]], sel: [szybki pasek] }
     },
     today: {               // Today Work – aktywności przy postaciach w oknie przelogowania
       badge: true,         // licznik „ile zostało” na outficie
@@ -7135,6 +7155,273 @@
     return { el, sync };
   }
 
+  /* ---------- ZESTAWY UMIEJĘTNOŚCI: zapis rozdania, kod do przekazania, rozdanie jednym kliknięciem ----------
+     Dane i polecenia z kodu gry (Engine.skills): getSkills() -> { id: dane umiejętności }, getActiveSkills() -> szybki pasek,
+     nauka: _g("skills&learn=<id>&lvl=<poziom>"), szybki pasek: _g("skills&selectedskills=<id,id,…>").
+     Rozdaje tylko po kliknięciu gracza, po kolei, z przerwami; po pierwszej umiejętności sprawdza, czy poziom się zgadza. */
+  const skillSets = (() => {
+    const S = () => W.Engine && W.Engine.skills;
+    const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^\d+$/.test(v) ? +v : null);
+    const pick = (o, keys) => { for (const k of keys) { const v = num(o && o[k]); if (v != null) return v; } return null; };
+    // w grze: cLvl = obecny poziom, mLvl = maksymalny, lvl = tekst „1/10” (zapasowo czytamy z niego)
+    const LVL = ['cLvl', 'curLvl', 'cur_lvl', 'actualLvl', 'currentLvl', 'level', 'learnt', 'learned'];
+    const MAX = ['mLvl', 'max', 'maxLvl', 'max_lvl', 'maxlvl', 'lvlMax', 'max_level'];
+    const frac = (v, i) => { const m = /^(\d+)\s*\/\s*(\d+)$/.exec(String(v == null ? '' : v).trim()); return m ? +m[i] : null; };
+    const idOf = (k, s) => { const v = num(s && s.id); if (v != null) return v; const m = /(\d+)$/.exec(String(k)); return m ? +m[1] : null; };
+    const stripTags = (t) => String(t || '').replace(/<[^>]*>/g, '').replace(/\[\/?[^\]]*\]/g, '').trim();
+
+    // obecne umiejętności: [{ id, name, lvl, max }]
+    function read() {
+      const s = S();
+      if (!s || typeof s.getSkills !== 'function') return null;
+      const all = s.getSkills() || {};
+      const out = [];
+      for (const k of Object.keys(all)) {
+        const v = all[k];
+        if (!v || typeof v !== 'object') continue;
+        const id = idOf(k, v);
+        let lvl = pick(v, LVL);
+        if (lvl == null) lvl = frac(v.lvl, 1);
+        if (lvl == null) lvl = num(v.lvl);
+        if (id == null || lvl == null) continue;
+        let max = pick(v, MAX);
+        if (max == null) max = frac(v.lvl, 2);
+        out.push({ id, name: stripTags(v.name) || `#${id}`, lvl, max });
+      }
+      return out;
+    }
+    function active() { try { const a = S().getActiveSkills(); return Array.isArray(a) ? a.map((x) => +x || 0) : []; } catch (e) { return []; } }
+    function hero() { try { const d = W.Engine.hero.d; return { nick: d.nick || '', lvl: d.lvl || 0, prof: d.prof || '' }; } catch (e) { return { nick: '', lvl: 0, prof: '' }; } }
+    function freePoints() {
+      const t = (document.querySelector('.skills-window .skills-points, .skills-window .free-skills-label') || {}).textContent || '';
+      const m = /(\d+)\s*\/\s*(\d+)/.exec(t);
+      return m ? { free: +m[1], total: +m[2] } : null;
+    }
+
+    /* Mistrzostwo walk: edytor gry (Engine.skills.MBEditor) trzyma listę w zmiennych prywatnych i zapisuje ją
+       _g("skills&battleaction=set&battleskills=<id,id,…|0>&rpt=<0|1>"). Podpinamy się pod _g i zapamiętujemy ostatni zapis
+       (na postać); przy „Zapisz rozdanie” z otwartym edytorem wołamy jego save() – wysyła to samo, co jest, a my to łapiemy. */
+    const MB_KEY = 'mojMotyw.mbLast';
+    const heroKey = () => { try { return String(W.Engine.hero.d.id || W.Engine.hero.d.nick || ''); } catch (e) { return ''; } };
+    function hookG() {
+      const g = W._g;
+      if (typeof g !== 'function' || g.__mmMb) return;
+      const wrapped = function (cmd) {
+        try {
+          const m = typeof cmd === 'string' && /^skills&battleaction=set&battleskills=([^&]*)&rpt=([^&]*)/.exec(cmd);
+          if (m && heroKey()) {
+            const all = store.get(MB_KEY) || {};
+            all[heroKey()] = { list: m[1] === '0' ? '' : m[1], rpt: m[2], at: Date.now() };
+            store.set(MB_KEY, all);
+          }
+        } catch (e) { /* ignore */ }
+        return g.apply(this, arguments);
+      };
+      wrapped.__mmMb = true;
+      W._g = wrapped;
+    }
+    const lastMb = () => (store.get(MB_KEY) || {})[heroKey()] || null;
+
+    async function snapshot(name) {
+      const list = read();
+      if (!list) return { err: 'Otwórz w grze okno Umiejętności (dane wczytują się z niego).' };
+      const learnt = list.filter((x) => x.lvl > 0);
+      if (!learnt.length) return { err: 'Nie widzę rozdanych umiejętności – otwórz okno Umiejętności i spróbuj jeszcze raz.' };
+      hookG();
+      let mbNote = '';
+      const ed = S() && S().MBEditor;
+      if (ed && typeof ed.save === 'function') {
+        const before = lastMb();
+        try { ed.save(); } catch (e) { /* ignore */ }
+        await new Promise((r) => setTimeout(r, 400));
+        const after = lastMb();
+        if (!after || after === before || (before && after.at === before.at)) mbNote = 'nie udało się odczytać mistrzostwa';
+      }
+      const mb = lastMb();
+      if (!mb && !mbNote) mbNote = 'bez mistrzostwa walk – otwórz „Edytuj” przy mistrzostwie i zapisz jeszcze raz, żeby je dołączyć';
+      const h = hero();
+      return { mbNote, set: { v: 1, name: name || `${h.nick} ${h.lvl}${h.prof}`, prof: h.prof, lvl: h.lvl, at: Date.now(),
+        skills: learnt.map((x) => [x.id, x.lvl, x.name]), sel: active(), mb: mb ? { list: mb.list, rpt: mb.rpt } : null } };
+    }
+    async function applyMb(set) {
+      if (!set.mb) return false;
+      const list = String(set.mb.list || '').replace(/[^\d,]/g, '');
+      const rpt = String(set.mb.rpt || '0').replace(/[^\d]/g, '') || '0';
+      await send(`skills&battleaction=set&battleskills=${list || 0}&rpt=${rpt}`);
+      await wait(300);
+      return true;
+    }
+
+    // kod do przekazania: DMS1: + base64(JSON) (z polskimi znakami)
+    const encode = (set) => 'DMS1:' + btoa(unescape(encodeURIComponent(JSON.stringify(set))));
+    function decode(code) {
+      try {
+        const m = /DMS1:([A-Za-z0-9+/=]+)/.exec(String(code).replace(/\s+/g, ''));
+        if (!m) return null;
+        const set = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+        return set && Array.isArray(set.skills) ? set : null;
+      } catch (e) { return null; }
+    }
+
+    // plan rozdania: co podnieść, co ma za dużo (wtedy trzeba najpierw zresetować w grze)
+    function plan(set) {
+      const now = read();
+      if (!now) return { err: 'Otwórz w grze okno Umiejętności.' };
+      const by = new Map(now.map((x) => [x.id, x]));
+      const want = new Map(set.skills.map(([id, lvl]) => [+id, +lvl]));
+      const up = [], tooHigh = [], missing = [];
+      for (const [id, lvl, name] of set.skills) {
+        const cur = by.get(+id);
+        if (!cur) { missing.push(name || `#${id}`); continue; }
+        if (cur.lvl < lvl) up.push({ id: +id, name: cur.name, from: cur.lvl, to: +lvl });
+      }
+      for (const x of now) if (x.lvl > (want.get(x.id) || 0) && !(x.max === 1 && !want.has(x.id) && x.lvl === 1)) tooHigh.push(x.name);
+      return { up, tooHigh, missing, need: up.reduce((a, u) => a + (u.to - u.from), 0) };
+    }
+
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    function send(cmd) {
+      return new Promise((res) => {
+        let done = false;
+        const fin = () => { if (!done) { done = true; res(); } };
+        try { W._g(cmd, fin); } catch (e) { fin(); }
+        setTimeout(fin, 3000);
+      });
+    }
+    let running = false;
+    // rozdanie: kilka przejść (część umiejętności wymaga wcześniej punktów w innych), po każdej sprawdzamy poziom
+    async function apply(set, log) {
+      if (running) return log('Rozdawanie już trwa…');
+      if (typeof W._g !== 'function') return log('Gra nie jest gotowa.');
+      const h = hero();
+      if (set.prof && h.prof && set.prof !== h.prof) return log(`Ten zestaw jest dla profesji „${set.prof}”, a Twoja postać to „${h.prof}”.`);
+      let p = plan(set);
+      if (p.err) return log(p.err);
+      if (!p.up.length) {
+        if (set.mb) { running = true; try { await applyMb(set); } finally { running = false; } return log('Umiejętności już były rozdane – ustawiłem mistrzostwo walk ✓'); }
+        return log('Wszystko już rozdane tak jak w zestawie ✓');
+      }
+      running = true;
+      try {
+        let checked = false;
+        for (let pass = 0; pass < 6; pass++) {
+          let progress = false;
+          for (const u of p.up) {
+            log(`Uczę: ${u.name} → ${u.to}…`);
+            await send(`skills&learn=${u.id}&lvl=${u.to}`);
+            await wait(450);
+            const now = (read() || []).find((x) => x.id === u.id);
+            const got = now ? now.lvl : null;
+            if (got === u.to) progress = true;
+            else if (!checked && got != null && got > u.to) {
+              return log(`Stop: ${u.name} ma poziom ${got} zamiast ${u.to} – gra liczy poziomy inaczej niż zakładam. Napisz do autora dodatku.`);
+            }
+            if (got != null && got >= u.to) checked = true;
+          }
+          const sel = Array.isArray(set.sel) ? set.sel : [];
+          p = plan(set);
+          if (!p.up.length) {
+            if (sel.some((x) => x)) { await send('skills&selectedskills=' + sel.join(',')); await wait(300); }
+            const mbDone = await applyMb(set);
+            const extra = [sel.some((x) => x) ? 'szybki pasek' : '', mbDone ? 'mistrzostwo walk' : ''].filter(Boolean).join(' i ');
+            return log('Gotowe – umiejętności rozdane ✓' + (extra ? ` (ustawione też: ${extra})` : ''));
+          }
+          if (!progress) break;
+        }
+        const fp = freePoints();
+        return log(`Nie udało się rozdać: ${p.up.map((u) => u.name).join(', ')}.` + (fp && fp.free < p.need ? ` Brakuje punktów (wolne: ${fp.free}, potrzeba: ${p.need}).` : ' Sprawdź poziom postaci i wolne punkty.'));
+      } finally { running = false; }
+    }
+
+    function diagnose() {
+      const s = S();
+      let sample = null;
+      try { const all = s.getSkills() || {}; const k = Object.keys(all)[0]; sample = { key: k, data: JSON.stringify(all[k], (kk, vv) => (vv && typeof vv === 'object' && vv.nodeType) ? '[DOM]' : (typeof vv === 'function' ? 'ƒ' : vv)).slice(0, 800) }; } catch (e) { sample = String(e); }
+      return JSON.stringify({ ok: !!s, count: (read() || []).length, active: active(), hero: hero(), free: freePoints(), sample });
+    }
+
+    return {
+      // start: łapiemy zapisy mistrzostwa walk także wtedy, gdy gracz zmienia je sam w grze
+      start() { hookG(); setInterval(() => { try { hookG(); } catch (e) { /* ignore */ } }, 3000); },
+      snapshot, encode, decode, plan, apply, diagnose, running: () => running,
+    };
+  })();
+
+  function buildSkillSetsPane() {
+    if (!Array.isArray(addons.skillsets.list)) addons.skillsets.list = [];
+    const cfg = addons.skillsets;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">Zapisz obecne rozdanie</div>
+      <label class="mm-field"><span>Nazwa zestawu (puste = nick i poziom)</span><input type="text" class="mm-ss-name" maxlength="40"></label>
+      <div class="mm-buttons"><div class="button small green mm-ss-save"><div class="label">Zapisz rozdanie</div></div></div>
+      <div class="mm-h">Zapisane zestawy</div>
+      <div class="mm-ss-list"></div>
+      <div class="mm-h">Wklej kod od kogoś</div>
+      <label class="mm-field"><span>Kod zestawu (zaczyna się od DMS1:)</span><input type="text" class="mm-ss-code" placeholder="DMS1:…"></label>
+      <div class="mm-buttons"><div class="button small mm-ss-import"><div class="label">Dodaj do listy</div></div>
+        <div class="button small mm-ss-diag"><div class="label">Kopiuj diagnozę</div></div></div>
+      <div class="mm-hint mm-ss-status"></div>
+      <div class="mm-hint">Przed zapisem i rozdawaniem otwórz w grze okno Umiejętności. „Rozdaj” podnosi umiejętności do poziomów
+        z zestawu (po kolei, kilka sekund), ustawia szybki pasek walki i mistrzostwo walk. Żeby zapisać mistrzostwo,
+        przed „Zapisz rozdanie” kliknij w grze „Edytuj” przy Mistrzostwie walk (albo zmień je raz przy włączonym dodatku). Punktów nie da się zabrać – jeśli gdzieś masz więcej niż
+        w zestawie, najpierw zresetuj punkty w grze. Zestaw działa tylko dla tej samej profesji.</div>`;
+    const q = (s) => el.querySelector(s);
+    let msg = '';
+    const log = (t) => { msg = t; q('.mm-ss-status').textContent = t; };
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const copyText = (t, ok) => {
+      const done = () => log(ok || 'Kod skopiowany – wyślij go komuś (wkleja go w „Wklej kod od kogoś”).');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, () => { prompt('Skopiuj kod:', t); });
+      else prompt('Skopiuj kod:', t);
+    };
+    function renderList() {
+      const box = q('.mm-ss-list');
+      if (!cfg.list.length) { box.innerHTML = '<div class="mm-hint">Brak zapisanych zestawów.</div>'; return; }
+      box.innerHTML = cfg.list.map((s, i) => {
+        const pts = s.skills.reduce((a, x) => a + (+x[1] || 0), 0);
+        return `<div class="mm-row" data-i="${i}"><span><b>${esc(s.name)}</b> <small>(${esc(s.lvl || '?')}${esc(s.prof || '')}, ${s.skills.length} umiej., ${pts} pkt${s.mb ? ', mistrzostwo walk' : ''})</small></span>
+          <span class="mm-buttons"><div class="button small green mm-ss-apply"><div class="label">Rozdaj</div></div>
+          <div class="button small mm-ss-copy"><div class="label">Kod</div></div>
+          <div class="button small mm-ss-del"><div class="label">✕</div></div></span></div>`;
+      }).join('');
+      box.querySelectorAll('[data-i]').forEach((row) => {
+        const s = cfg.list[+row.dataset.i];
+        row.querySelector('.mm-ss-apply').addEventListener('click', () => {
+          if (!addonOn('skillsets')) return log('Włącz dodatek przełącznikiem na kafelku.');
+          const p = skillSets.plan(s);
+          if (p.err) return log(p.err);
+          if (p.tooHigh.length) return log('Najpierw zresetuj punkty w grze – masz więcej niż w zestawie w: ' + p.tooHigh.slice(0, 6).join(', ') + (p.tooHigh.length > 6 ? '…' : ''));
+          if (!p.up.length) return log('Wszystko już rozdane tak jak w zestawie ✓');
+          if (!confirm(`Rozdać zestaw „${s.name}”?\n${p.up.length} umiejętności, razem ${p.need} pkt.` + (p.missing.length ? `\nBrak w Twoim oknie: ${p.missing.join(', ')}` : ''))) return;
+          skillSets.apply(s, log);
+        });
+        row.querySelector('.mm-ss-copy').addEventListener('click', () => copyText(skillSets.encode(s)));
+        row.querySelector('.mm-ss-del').addEventListener('click', () => {
+          if (!confirm(`Usunąć zestaw „${s.name}”?`)) return;
+          cfg.list.splice(+row.dataset.i, 1); saveAddons(); renderList();
+        });
+      });
+    }
+    q('.mm-ss-save').addEventListener('click', async () => {
+      if (!addonOn('skillsets')) return log('Włącz dodatek przełącznikiem na kafelku.');
+      const r = await skillSets.snapshot(q('.mm-ss-name').value.trim());
+      if (r.err) return log(r.err);
+      cfg.list.unshift(r.set); saveAddons(); renderList(); q('.mm-ss-name').value = '';
+      log(`Zapisano „${r.set.name}” (${r.set.skills.length} umiejętności` + (r.set.mb ? ' + mistrzostwo walk' : '') + ')' + (r.mbNote ? ` – ${r.mbNote}.` : '.'));
+    });
+    q('.mm-ss-import').addEventListener('click', () => {
+      const set = skillSets.decode(q('.mm-ss-code').value);
+      if (!set) return log('To nie jest poprawny kod zestawu.');
+      cfg.list.unshift(set); saveAddons(); renderList(); q('.mm-ss-code').value = '';
+      log(`Dodano „${set.name}” – kliknij „Rozdaj”, żeby rozdać punkty.`);
+    });
+    q('.mm-ss-diag').addEventListener('click', () => copyText(skillSets.diagnose(), 'Diagnoza skopiowana – wklej ją autorowi dodatku.'));
+    const sync = () => { renderList(); q('.mm-ss-status').textContent = msg; };
+    sync();
+    return { el, sync };
+  }
+
   function buildTodayPane() {
     const cfg = addons.today;
     const el = document.createElement('div');
@@ -7429,6 +7716,7 @@
     { id: 'wheel', name: 'Koło losu', icon: '🎡', desc: 'Losowanie osoby spośród graczy z mapy', build: buildWheelPane },
     { id: 'trade', name: 'Handel', icon: '💰', desc: 'Ogłoszenia przedmiotów na Discordzie', build: buildTradePane },
     { id: 'llw', name: 'Better LL Window', icon: '🗂', desc: 'Pływające okna Lootloga jako zakładki na pasku', build: buildLlwPane },
+    { id: 'skillsets', name: 'Zestawy umiejętności', icon: '📜', desc: 'Zapis rozdania umiejętności, kod dla innych i rozdanie jednym kliknięciem', build: buildSkillSetsPane },
     { id: 'today', name: 'Today Work', icon: '📋', desc: 'Dzisiejsze aktywności do zrobienia przy postaciach na pasku przelogowania', build: buildTodayPane },
   ];
 
@@ -7769,7 +8057,7 @@
         // dodatki – każdy w osobnym try, żeby błąd jednego nie zatrzymał pozostałych
         // (wyłączone przełącznikiem w oknie – pomijamy; Notyfikator sprawdza to sam na końcu pliku)
         [['colossus', colossus], ['loot', lootPanel], ['aura', auras], ['party', partyAddon], ['relog', relogDock],
-          ['rewards', rewardsAddon], ['aot', aot], ['first', firstAddon], ['trade', tradeAddon], ['llw', llwAddon], ['today', todayWork]].forEach(([id, a]) => {
+          ['rewards', rewardsAddon], ['aot', aot], ['first', firstAddon], ['trade', tradeAddon], ['llw', llwAddon], ['today', todayWork], ['skillsets', skillSets]].forEach(([id, a]) => {
           if (!addonOn(id)) return;
           try { a.start(); } catch (e) { console.warn('[Dyktator manager] dodatek nie wystartował', e); }
         });
