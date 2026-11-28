@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      6.17.0
+// @version      6.19.0
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -2051,6 +2051,108 @@
   ${skinHudCss('arena', ARENA_SKIN)}
 
   /* =====================================================================
+     Better LL Window – zakładki pływających okien Lootloga na górnym / dolnym pasku
+     ===================================================================== */
+  .mm-llw-dock {
+    position: fixed; z-index: 20; display: flex; align-items: stretch; gap: 4px; padding: 0;
+    font: bold 11px Arial, sans-serif; user-select: none;
+  }
+  /* Wygląd zakładek bierze się ze zmiennych --llw-*: domyślnie kolory motywu, a każdy układ HUD
+     ustawia własne (niżej): obwódka (--llw-rim, rysowana tłem pod ramką), wnętrze, czcionka, kształt i podświetlenie. */
+  .mm-llw-tab {
+    position: relative; display: flex; align-items: center; gap: 5px; padding: 0 10px 0 7px; cursor: pointer; white-space: nowrap;
+    border: var(--llw-bw, 1px) solid transparent; border-radius: var(--llw-radius, calc(var(--mm-radius, 6px) * .8));
+    clip-path: var(--llw-clip, none);
+    background:
+      var(--llw-inner, linear-gradient(180deg, var(--mm-bg-3, #2a2a2e), var(--mm-bg, #141416))) padding-box,
+      var(--llw-rim, linear-gradient(var(--mm-border-soft, #444), var(--mm-border-soft, #444))) border-box;
+    color: var(--llw-text, var(--mm-text, #ddd)); font: var(--llw-font, bold 11px Arial, sans-serif);
+    text-transform: var(--llw-tt, none); letter-spacing: var(--llw-ls, 0); text-shadow: var(--llw-ts, 0 1px 0 #000);
+    box-shadow: var(--llw-shadow, 0 2px 6px rgba(0,0,0,.5));
+    transition: box-shadow .15s, color .15s, filter .15s;
+  }
+  .mm-llw-tab i { font-style: normal; font-size: 13px; text-transform: none; }
+  .mm-llw-group { display: flex; align-items: stretch; gap: 4px; }
+  .mm-llw-group:empty { display: none; }
+  /* okna gry przypięte przez Better Game (Gracze na mapie, Minutnik) */
+  .border-window.mm-gd-hide, .border-window.mm-gd-hide * { visibility: hidden !important; pointer-events: none !important; }
+  .border-window.mm-gd-open {
+    position: fixed !important; left: var(--mm-gd-x) !important; top: var(--mm-gd-y) !important;
+    right: auto !important; bottom: auto !important; transform: none !important; margin: 0 !important;
+    z-index: 30 !important; visibility: visible !important; opacity: 1 !important;
+    filter: drop-shadow(0 0 6px var(--llw-glow, rgba(0,0,0,.6)));
+  }
+  .mm-llw-tab:hover { color: var(--llw-hi, var(--mm-accent, #e0a33a)); filter: drop-shadow(0 0 4px var(--llw-glow, var(--mm-glow, rgba(224,163,58,.4)))); }
+  .mm-llw-tab.active {
+    color: var(--llw-text-on, #fff);
+    background:
+      var(--llw-inner-on, linear-gradient(180deg, color-mix(in srgb, var(--mm-accent, #e0a33a) 45%, var(--mm-bg, #141416)), var(--mm-bg-2, #1d1d20))) padding-box,
+      var(--llw-rim-on, linear-gradient(var(--mm-accent, #e0a33a), var(--mm-accent, #e0a33a))) border-box;
+    filter: drop-shadow(0 0 5px var(--llw-glow, var(--mm-glow, rgba(224,163,58,.4))));
+  }
+  /* coś nowego w schowanym oknie: czerwona kropka i pulsowanie */
+  .mm-llw-tab b { display: none; position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%;
+    background: #ff4d4d; box-shadow: 0 0 6px #ff4d4d; }
+  .mm-llw-tab.fresh b { display: block; }
+  .mm-llw-tab.fresh { animation: mm-llw-fresh 1.1s ease-in-out infinite; }
+  @keyframes mm-llw-fresh { 50% { box-shadow: inset 0 0 0 1px #ff6b6b, 0 0 10px rgba(255,77,77,.7); } }
+  @media (prefers-reduced-motion: reduce) { .mm-llw-tab.fresh { animation: none; } }
+
+  /* zakładki pod każdy układ HUD (zmienne na <html>, więc obwódka wysuniętego okna też je bierze) */
+  html.mm-hud-cyber {
+    --llw-rim: linear-gradient(90deg, #00f0ff, #ff2bd6); --llw-rim-on: linear-gradient(90deg, #f8ef02, #00f0ff);
+    --llw-inner: repeating-linear-gradient(0deg, rgba(0,240,255,.06) 0 1px, transparent 1px 3px), #06080e;
+    --llw-inner-on: linear-gradient(180deg, rgba(0,240,255,.28), #06080e);
+    --llw-text: #bffcff; --llw-hi: #00f0ff; --llw-glow: rgba(0,240,255,.55); --llw-ts: 0 0 6px rgba(0,240,255,.6);
+    --llw-font: bold 11px Consolas, "Lucida Console", monospace; --llw-tt: uppercase; --llw-ls: 1px; --llw-radius: 0;
+    --llw-clip: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  }
+  html.mm-hud-dusk {
+    --llw-rim: linear-gradient(180deg, #f0abfc, #a855f7); --llw-rim-on: linear-gradient(180deg, #fde68a, #fb923c);
+    --llw-inner: linear-gradient(180deg, #1a0b2e, #0b0614); --llw-inner-on: linear-gradient(180deg, rgba(192,132,252,.4), #1a0b2e);
+    --llw-text: #f3e8ff; --llw-hi: #f0abfc; --llw-glow: rgba(168,85,247,.6); --llw-ts: 0 0 6px rgba(192,132,252,.6);
+    --llw-font: italic bold 12px Georgia, "Palatino Linotype", serif; --llw-radius: 12px;
+  }
+  html.mm-hud-pixel {
+    --llw-bw: 2px; --llw-rim: linear-gradient(#000, #000); --llw-rim-on: linear-gradient(#000, #000);
+    --llw-inner: #4a4a4a; --llw-inner-on: #4f7a2b;
+    --llw-shadow: inset 2px 2px 0 rgba(255,255,255,.2), inset -2px -2px 0 rgba(0,0,0,.45), 2px 2px 0 #2b2b2b;
+    --llw-text: #fff; --llw-hi: #ffff55; --llw-glow: transparent; --llw-ts: 1px 1px 0 #000;
+    --llw-font: bold 11px "Courier New", Consolas, monospace; --llw-radius: 0;
+  }
+  html.mm-hud-hex {
+    --llw-rim: linear-gradient(135deg, #ff2bd6, #8b2cf5); --llw-rim-on: linear-gradient(135deg, #ffffff, #ff2bd6);
+    --llw-inner: linear-gradient(160deg, #1f0a38, #12061f); --llw-inner-on: linear-gradient(160deg, rgba(255,43,214,.45), #1f0a38);
+    --llw-text: #f3e6ff; --llw-hi: #ff8ae9; --llw-glow: rgba(255,43,214,.6); --llw-ts: 0 0 6px rgba(255,43,214,.6);
+    --llw-font: 800 11px "Segoe UI", Verdana, sans-serif; --llw-tt: uppercase; --llw-ls: 1px; --llw-radius: 0;
+    --llw-clip: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  }
+  html.mm-hud-templar {
+    --llw-bw: 2px; --llw-rim: linear-gradient(180deg, #eef6f9, #94abb7 35%, #3c4d57 70%, #8ea4b0); --llw-rim-on: linear-gradient(180deg, #ffffff, #9fe3f0 40%, #3c4d57 75%, #9fe3f0);
+    --llw-inner: linear-gradient(170deg, #1f2a31, #10171c); --llw-inner-on: linear-gradient(170deg, #4a1418, #1c070a);
+    --llw-text: #e3eef3; --llw-hi: #9fe3f0; --llw-glow: rgba(159,227,240,.5);
+    --llw-font: bold 11px "Palatino Linotype", "Book Antiqua", Georgia, serif; --llw-tt: uppercase; --llw-ls: 1px; --llw-radius: 3px;
+  }
+  html.mm-hud-fantasy {
+    --llw-bw: 2px; --llw-rim: linear-gradient(180deg, #f3e2a6, #c9a861 35%, #5e4b22 70%, #a88a4a); --llw-rim-on: linear-gradient(180deg, #fff6d0, #e3c470 35%, #7a6332 70%, #d6b860);
+    --llw-inner: linear-gradient(180deg, #4a5a22, #1f260c); --llw-inner-on: linear-gradient(180deg, #86a531, #3d4d14);
+    --llw-text: #f3e2a6; --llw-hi: #d6f27a; --llw-glow: rgba(182,224,74,.5);
+    --llw-font: bold 11px "Palatino Linotype", "Book Antiqua", Georgia, serif; --llw-tt: uppercase; --llw-ls: 1px; --llw-radius: 6px;
+  }
+  html.mm-hud-orient {
+    --llw-bw: 2px; --llw-rim: linear-gradient(180deg, #f6f3e6, #c4bea6 30%, #5f5b49 62%, #d8c68a); --llw-rim-on: linear-gradient(180deg, #fffbe8, #e8d9a0 30%, #6f6a52 62%, #f1df9d);
+    --llw-inner: linear-gradient(180deg, #2b2e1f, #0d0e07); --llw-inner-on: linear-gradient(180deg, #2f4a35, #0f1a12);
+    --llw-text: #f1df9d; --llw-hi: #7fd6a4; --llw-glow: rgba(127,214,164,.5);
+    --llw-font: bold 11px Georgia, "Palatino Linotype", serif; --llw-radius: 3px;
+  }
+  html.mm-hud-arena {
+    --llw-rim: linear-gradient(180deg, #f0e6d2, #c8aa6e 40%, #785a28 75%, #c8aa6e); --llw-rim-on: linear-gradient(180deg, #ffffff, #0ac8b9);
+    --llw-inner: linear-gradient(180deg, #13263d, #050b16); --llw-inner-on: linear-gradient(180deg, #0d3b45, #04161a);
+    --llw-text: #f0e6d2; --llw-hi: #0ac8b9; --llw-glow: rgba(10,200,185,.5);
+    --llw-font: bold 11px "Segoe UI", "Trebuchet MS", Arial, sans-serif; --llw-tt: uppercase; --llw-ls: 1px; --llw-radius: 0;
+  }
+
+  /* =====================================================================
      RelogWindow – okno przelogowania gry przypięte do górnego paska
      ===================================================================== */
   .relogger-window.mm-rl-docked {
@@ -3324,7 +3426,14 @@
     // główne przełączniki dodatków (kafelki w oknie) – wyłączony dodatek nie startuje po odświeżeniu gry
     enabled: {
       colossus: true, notif: true, loot: true, aura: true, party: true, relog: true,
-      rewards: true, aot: true, first: true, split: true, wheel: true, trade: true,
+      rewards: true, aot: true, first: true, split: true, wheel: true, trade: true, llw: true,
+    },
+    llw: {
+      pos: 'top',          // 'top' = górny pasek, 'bottom' = dolny pasek
+      windows: { 'npc-detector': true, 'hero-sightings': true, 'online-players': true, 'create-party-gathering': true },
+      autoOpen: true,      // nowo otwarte okno od razu się wysuwa
+      alerts: true,        // nowe wykrycie (Wykrywacz, Wykryci herosi) wysuwa okno
+      outsideClose: true,  // klik obok (np. w mapę) chowa okno
     },
     colossus: {
       enabled: true,       // pytaj automatycznie w przedsionkach kolosów
@@ -3341,8 +3450,12 @@
       collapsed: false,
       selected: {},        // ostatnio kliknięty przedmiot dla tytana
     },
-    relog: {
+    relog: {               // dodatek „Better Game” (dawniej RelogWindow)
       enabled: true,       // przypinaj okno przelogowania gry do górnego paska (same outfity + strzałka)
+      pos: 'top',          // zakładki okien gry: 'top' = górny pasek, 'bottom' = dolny
+      windows: { players: true, timer: true }, // Gracze na mapie, Minutnik
+      autoOpen: true,      // nowo otwarte okno od razu się wysuwa
+      outsideClose: true,  // klik obok (np. w mapę) chowa okno
     },
     trade: {
       enabled: true,       // Alt + klik na przedmiocie -> ogłoszenie na Discordzie
@@ -4581,6 +4694,7 @@
 
     return {
       start() {
+        try { gameDock.start(); } catch (e) { console.warn('[Dyktator manager] Better Game – zakładki okien', e); }
         update();
         setInterval(update, 1000);
         window.addEventListener('resize', update);
@@ -4592,6 +4706,280 @@
       },
       refresh: update,
     };
+  })();
+
+  /* Wspólne paski zakładek (górny i dolny) – używają ich Better LL Window i Better Game.
+     Każde źródło ma w pasku własną grupę zakładek; naraz wysunięte jest tylko jedno okno. */
+  const tabDocks = (() => {
+    const docks = {};
+    const sources = [];
+    function get(pos) {
+      if (!docks[pos]) {
+        const d = document.createElement('div');
+        d.className = 'mm-llw-dock' + (pos === 'bottom' ? ' mm-llw-bottom' : '');
+        d.style.display = 'none';
+        ['keydown', 'keyup', 'keypress'].forEach((t) => d.addEventListener(t, (e) => e.stopPropagation()));
+        document.body.appendChild(d);
+        docks[pos] = d;
+      }
+      return docks[pos];
+    }
+    // grupa zakładek źródła w pasku pos (z drugiego paska ją zdejmujemy); kolejność: gra, potem Lootlog
+    function group(pos, src) {
+      for (const p of ['top', 'bottom']) {
+        if (p !== pos && docks[p]) { const g = docks[p].querySelector(`:scope > [data-src="${src}"]`); if (g) g.remove(); }
+      }
+      const d = get(pos);
+      let g = d.querySelector(`:scope > [data-src="${src}"]`);
+      if (!g) {
+        g = document.createElement('div');
+        g.className = 'mm-llw-group';
+        g.dataset.src = src;
+        d.appendChild(g);
+        [...d.children].sort((a, b) => (a.dataset.src < b.dataset.src ? -1 : 1)).forEach((c) => d.appendChild(c));
+      }
+      return g;
+    }
+    function barRect(which) {
+      const p = document.querySelector(`.interface-layer > .positioner.${which}`);
+      const b = (p && p.querySelector(':scope > .bg')) || p;
+      const r = b && b.getBoundingClientRect();
+      if (r && r.height > 0) return r;
+      return which === 'top' ? { top: 0, bottom: 44, height: 44 } : { top: innerHeight - 44, bottom: innerHeight, height: 44 };
+    }
+    // na górze – przed przyciskami z prawej; na dole – za przyciskami z lewej
+    function place(pos) {
+      const dock = docks[pos];
+      if (!dock) return;
+      const any = !!dock.querySelector('.mm-llw-tab');
+      dock.style.display = any ? '' : 'none';
+      if (!any) return;
+      const top = pos === 'top';
+      const br = barRect(pos);
+      const h = Math.max(26, Math.round(br.height - 8));
+      dock.style.top = Math.round(br.top + (br.height - h) / 2) + 'px';
+      dock.style.height = h + 'px';
+      if (top) {
+        let minLeft = innerWidth;
+        for (const b of document.querySelectorAll('.interface-layer .positioner.top .widget-button')) {
+          const r = b.getBoundingClientRect();
+          if (r.width > 0 && r.left > innerWidth / 2 && r.top < br.bottom) minLeft = Math.min(minLeft, r.left);
+        }
+        dock.style.left = 'auto';
+        dock.style.right = Math.round(innerWidth - minLeft + 10) + 'px';
+      } else {
+        let maxRight = 0;
+        for (const b of document.querySelectorAll('.interface-layer .positioner.bottom .widget-button')) {
+          const r = b.getBoundingClientRect();
+          if (r.width > 0 && r.right < innerWidth / 2 && r.bottom > br.top) maxRight = Math.max(maxRight, r.right);
+        }
+        dock.style.right = 'auto';
+        dock.style.left = Math.round(maxRight + 10) + 'px';
+      }
+    }
+    return {
+      group, place,
+      placeAll: () => { place('top'); place('bottom'); },
+      contains: (t) => Object.values(docks).some((d) => d.contains(t)),
+      register: (s) => sources.push(s),
+      claim: (src) => sources.forEach((s) => { if (s.src !== src) s.collapse(); }), // wysuwamy jedno okno naraz
+    };
+  })();
+
+  /* Źródło zakładek: o = { src, on(), cfg() -> { pos, windows, autoOpen, alerts, outsideClose },
+     items [{ id, name, icon, alert }], find(id) -> element okna albo null, title(id, el), apply(lista), dragHandle?, inside? } */
+  function makeTabSource(o) {
+    let expanded = '', started = false, firstScan = true, present = [];
+    const seen = {}; // id -> { count, fresh } (liczba elementów okna – rośnie, gdy przybywa wpisów)
+    const managed = () => o.items.filter((w) => o.cfg().windows[w.id] !== false);
+    const setExpanded = (id) => { expanded = id; if (id) tabDocks.claim(o.src); };
+
+    function update() {
+      if (!started) return;
+      const cfg = o.cfg();
+      const pos = cfg.pos === 'bottom' ? 'bottom' : 'top';
+      present = o.on() ? managed().map((w) => ({ w, el: o.find(w.id) })).filter((x) => x.el) : [];
+      if (expanded && !present.some((x) => x.w.id === expanded)) expanded = '';
+      for (const w of o.items) {
+        const x = present.find((p) => p.w === w);
+        if (!x) { delete seen[w.id]; continue; }
+        const count = x.el.getElementsByTagName('*').length;
+        const s = seen[w.id];
+        if (!s) {
+          seen[w.id] = { count, fresh: !firstScan };
+          if (!firstScan && cfg.autoOpen) setExpanded(w.id); // okno właśnie otwarte (albo pierwsze wykrycie)
+        } else {
+          if (count > s.count && expanded !== w.id) {
+            s.fresh = true;
+            if (w.alert && cfg.alerts) setExpanded(w.id);
+          }
+          s.count = count;
+        }
+      }
+      firstScan = false;
+      if (expanded && seen[expanded]) seen[expanded].fresh = false;
+
+      const group = tabDocks.group(pos, o.src);
+      const sig = present.map((x) => x.w.id).join(',');
+      if (group.dataset.sig !== sig) {
+        group.dataset.sig = sig;
+        group.innerHTML = present.map((x) => `<div class="mm-llw-tab" data-id="${x.w.id}"><i>${x.w.icon}</i><span></span><b></b></div>`).join('');
+        group.querySelectorAll('.mm-llw-tab').forEach((t) => t.addEventListener('click', () => {
+          setExpanded(expanded === t.dataset.id ? '' : t.dataset.id);
+          if (seen[t.dataset.id]) seen[t.dataset.id].fresh = false;
+          update();
+        }));
+      }
+      for (const x of present) {
+        const t = group.querySelector(`.mm-llw-tab[data-id="${x.w.id}"]`);
+        if (!t) continue;
+        const name = o.title(x.w.id, x.el) || x.w.name;
+        const span = t.querySelector('span');
+        if (span.textContent !== name) span.textContent = name;
+        t.classList.toggle('active', expanded === x.w.id);
+        t.classList.toggle('fresh', !!(seen[x.w.id] && seen[x.w.id].fresh));
+        t.title = expanded === x.w.id ? 'Schowaj okno' : 'Pokaż okno';
+      }
+      tabDocks.placeAll();
+
+      // zwinięte – niewidoczne, rozwinięte – przy swojej zakładce
+      const dr = group.parentElement.getBoundingClientRect();
+      o.apply(present.map(({ w, el }) => {
+        if (w.id !== expanded) return { w, el, hidden: true };
+        const tab = group.querySelector(`.mm-llw-tab[data-id="${w.id}"]`);
+        const tr = tab ? tab.getBoundingClientRect() : dr;
+        const ww = el.offsetWidth || 260, wh = el.offsetHeight || 200;
+        const left = Math.max(4, Math.min(innerWidth - ww - 4, Math.round(tr.left + tr.width / 2 - ww / 2)));
+        const top = pos === 'bottom' ? Math.max(4, Math.round(dr.top - wh - 8)) : Math.round(dr.bottom + 8);
+        return { w, el, hidden: false, left, top };
+      }));
+    }
+
+    function blockDrag(e) {
+      if (!o.dragHandle || !started || !o.on() || !e.target || !e.target.closest) return;
+      for (const x of present) if (x.el.contains(e.target) && o.dragHandle(x.el, e.target)) { e.stopPropagation(); return; }
+    }
+    // klik obok (np. w mapę) zwija okno
+    function outside(e) {
+      if (!expanded || !o.cfg().outsideClose || !e.target || !e.target.closest) return;
+      const x = present.find((p) => p.w.id === expanded);
+      if (tabDocks.contains(e.target) || (x && x.el.contains(e.target)) || (o.inside && o.inside(e.target))) return;
+      expanded = ''; update();
+    }
+
+    const api = {
+      src: o.src,
+      start() {
+        if (started) return;
+        started = true;
+        tabDocks.register(api);
+        ['pointerdown', 'mousedown', 'touchstart'].forEach((t) => document.addEventListener(t, blockDrag, true));
+        document.addEventListener('mousedown', outside, true);
+        window.addEventListener('resize', update);
+        setInterval(() => { try { update(); } catch (e) { /* ignore */ } }, 400);
+        update();
+      },
+      refresh: () => update(),
+      collapse: () => { if (expanded) { expanded = ''; update(); } },
+      count: () => present.length,
+      started: () => started,
+    };
+    return api;
+  }
+
+  /* ---------- BETTER LL WINDOW: pływające okna Lootloga jako zakładki na górnym albo dolnym pasku ----------
+     Wg kodu Lootloga (lootlog/monorepo, apps/game-client): każde okno to <div data-ll-draggable-window="<id>" id="ll-<id>">
+     wewnątrz #lootlog-root, pozycja w style top/left (absolute), tytuł w #ll-<id>-title (pasek tytułu = jego rodzic).
+     Nie ruszamy zapisu Lootloga – tylko nadpisujemy wygląd (osobny <style>, bo React sam zarządza klasami okien).
+     Wyłączenie dodatku zdejmuje style i okna wracają na swoje miejsca. */
+  const LLW_WINDOWS = [
+    { id: 'npc-detector', name: 'Wykrywacz', icon: '📡', alert: true },
+    { id: 'hero-sightings', name: 'Wykryci herosi', icon: '👁', alert: true },
+    { id: 'online-players', name: 'Online', icon: '🟢', alert: false },
+    { id: 'create-party-gathering', name: 'Nowa zbiórka', icon: '⚑', alert: false },
+  ];
+  const llwAddon = (() => {
+    let styleEl = null;
+    const src = makeTabSource({
+      src: 'll', items: LLW_WINDOWS,
+      on: () => addonOn('llw'), cfg: () => addons.llw,
+      find: (id) => document.getElementById('ll-' + id),
+      title: (id) => { const t = document.getElementById('ll-' + id + '-title'); return t ? t.textContent.trim() : ''; },
+      apply(list) {
+        let css = '';
+        for (const x of list) {
+          const sel = `#lootlog-root #ll-${x.w.id}`;
+          if (x.hidden) { css += `${sel} { visibility: hidden !important; pointer-events: none !important; }\n`; continue; }
+          css += `${sel} { position: fixed !important; left: ${x.left}px !important; top: ${x.top}px !important; transform: none !important;
+            z-index: 60 !important; visibility: visible !important; }
+          ${sel} > * { box-shadow: 0 10px 30px rgba(0,0,0,.6), 0 0 0 1px var(--llw-hi, var(--mm-border, #555)), 0 0 10px var(--llw-glow, transparent); }\n`;
+        }
+        if (styleEl.textContent !== css) styleEl.textContent = css;
+      },
+      // rozwinięte okno stoi w miejscu – przeciąganie za pasek tytułu blokujemy (przyciski w nim działają)
+      dragHandle(el, target) {
+        const title = document.getElementById(el.id + '-title');
+        const bar = title && title.parentElement;
+        return !!(bar && bar.contains(target) && !target.closest('[data-ll-draggable="false"]'));
+      },
+      // listy rozwijane Lootloga (np. wybór Lootloga w „Nowej zbiórce”) leżą poza oknem
+      inside: (t) => !!t.closest('#lootlog-root, [data-radix-popper-content-wrapper], [role="listbox"], [role="menu"]'),
+    });
+    return {
+      start() {
+        styleEl = document.createElement('style');
+        styleEl.id = 'mm-llw-style';
+        (document.head || document.documentElement).appendChild(styleEl);
+        src.start();
+      },
+      refresh: () => src.refresh(),
+      status() {
+        if (!document.getElementById('lootlog-root')) return 'Nie widzę Lootloga w grze – dodatek zadziała, gdy Lootlog się załaduje.';
+        const n = src.count();
+        return n ? `Na pasku: ${n} ${n === 1 ? 'okno' : 'okna'} Lootloga.` : 'Żadne z wybranych okien Lootloga nie jest teraz otwarte.';
+      },
+    };
+  })();
+
+  /* ---------- BETTER GAME: pływające okna gry jako zakładki (część dodatku Better Game, dawniej RelogWindow) ----------
+     Okna gry to .border-window z pozycją w style left/top; szukamy ich po tytule (.header-label .text),
+     Minutnik także po zawartości (.elite-timer). Na czas przypięcia dostają klasy mm-gd-* (CSS z !important). */
+  const GD_WINDOWS = [
+    { id: 'players', name: 'Gracze na mapie', icon: '👥', alert: false, match: /^gracze na mapie/ },
+    { id: 'timer', name: 'Minutnik', icon: '⏱', alert: false, match: /^minutnik/, inner: '.elite-timer' },
+  ];
+  const gdTitleEl = (bw) => bw.querySelector('.header-label .text') || bw.querySelector('.header-label');
+  const gameDock = (() => {
+    let marked = new Set();
+    return makeTabSource({
+      src: 'game', items: GD_WINDOWS,
+      on: () => addonOn('relog'), cfg: () => addons.relog,
+      find(id) {
+        const w = GD_WINDOWS.find((x) => x.id === id);
+        for (const bw of document.querySelectorAll('.border-window')) {
+          if (bw.classList.contains('relogger-window') || getComputedStyle(bw).display === 'none') continue;
+          if (w.inner && bw.querySelector(w.inner)) return bw;
+          const t = gdTitleEl(bw);
+          if (t && w.match.test(norm(t.textContent))) return bw;
+        }
+        return null;
+      },
+      title: (id, el) => { const t = gdTitleEl(el); return t ? t.textContent.replace(/\s+/g, ' ').trim() : ''; },
+      apply(list) {
+        const now = new Set(list.map((x) => x.el));
+        for (const el of marked) {
+          if (now.has(el)) continue;
+          el.classList.remove('mm-gd-hide', 'mm-gd-open');
+          el.style.removeProperty('--mm-gd-x'); el.style.removeProperty('--mm-gd-y');
+        }
+        for (const x of list) {
+          x.el.classList.toggle('mm-gd-hide', x.hidden);
+          x.el.classList.toggle('mm-gd-open', !x.hidden);
+          if (!x.hidden) { x.el.style.setProperty('--mm-gd-x', x.left + 'px'); x.el.style.setProperty('--mm-gd-y', x.top + 'px'); }
+        }
+        marked = now;
+      },
+    });
   })();
 
   /* ---------- 7. NAGRODY +: dzisiejsza nagroda z kalendarza wydarzenia ----------
@@ -6017,6 +6405,41 @@
     return { el, sync };
   }
 
+  function buildLlwPane() {
+    const cfg = addons.llw;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">Better LL Window</div>
+      <div class="mm-row">Zakładki okien <select class="mm-select mm-llw-pos">
+        <option value="top">Na górnym pasku</option><option value="bottom">Na dolnym pasku</option></select></div>
+      <div class="mm-h">Które okna Lootloga</div>
+      ${LLW_WINDOWS.map((w) => cbx('mm-llw-w-' + w.id, `${w.icon} ${w.name}`)).join('')}
+      <div class="mm-h">Zachowanie</div>
+      ${cbx('mm-llw-auto', 'Nowo otwarte okno od razu się wysuwa')}
+      ${cbx('mm-llw-alerts', 'Nowe wykrycie (Wykrywacz, herosi) wysuwa okno')}
+      ${cbx('mm-llw-outside', 'Klik obok (np. w mapę) chowa okno')}
+      <div class="mm-hint mm-llw-status"></div>
+      <div class="mm-hint">Pływające okna Lootloga znikają z mapy, a na pasku pojawiają się ich zakładki.
+        Kliknięcie zakładki wysuwa okno, ponowne – chowa. Świecąca zakładka = coś nowego w schowanym oknie.
+        Okna otwierasz i zamykasz jak dotąd – w Lootlogu (✕ w oknie zamyka je i zdejmuje zakładkę).</div>`;
+    const q = (s) => el.querySelector(s);
+    const boxes = { 'mm-llw-auto': 'autoOpen', 'mm-llw-alerts': 'alerts', 'mm-llw-outside': 'outsideClose' };
+    const changed = () => { saveAddons(); llwAddon.refresh(); sync(); };
+    const sync = () => {
+      q('.mm-llw-pos').value = cfg.pos;
+      for (const [id, k] of Object.entries(boxes)) q('#' + id).checked = !!cfg[k];
+      for (const w of LLW_WINDOWS) q('#mm-llw-w-' + w.id).checked = cfg.windows[w.id] !== false;
+      q('.mm-llw-status').textContent = llwAddon.status();
+    };
+    q('.mm-llw-pos').addEventListener('change', (e) => { cfg.pos = e.target.value; changed(); });
+    for (const [id, k] of Object.entries(boxes)) q('#' + id).addEventListener('change', (e) => { cfg[k] = e.target.checked; changed(); });
+    for (const w of LLW_WINDOWS) {
+      q('#mm-llw-w-' + w.id).addEventListener('change', (e) => { cfg.windows = Object.assign({}, cfg.windows, { [w.id]: e.target.checked }); changed(); });
+    }
+    sync();
+    return { el, sync };
+  }
+
   function buildTradePane() {
     const cfg = addons.trade;
     const el = document.createElement('div');
@@ -6179,19 +6602,38 @@
     const cfg = addons.relog;
     const el = document.createElement('div');
     el.innerHTML = `
-      <div class="mm-h">RelogWindow</div>
+      <div class="mm-h">Przelogowanie (RelogWindow)</div>
       ${cbx('mm-rl-on', 'Przypnij okno przelogowania do górnego paska')}
       <div class="mm-hint mm-rl-state"></div>
       <div class="mm-hint">Na pasku, za przyciskami, widać same outfity postaci – kliknięcie przelogowuje jak w oknie gry.
         Strzałka ▾ rozwija listę światów i przycisk „Wyloguj”, kliknięcie obok – zwija.<br>
-        Jeśli okna nie ma, otwórz raz „Okno przelogowywania” w grze – dodatek sam je przypnie.</div>`;
+        Jeśli okna nie ma, otwórz raz „Okno przelogowywania” w grze – dodatek sam je przypnie.</div>
+      <div class="mm-h">Okna gry jako zakładki</div>
+      <div class="mm-row">Zakładki okien <select class="mm-select mm-gd-pos">
+        <option value="top">Na górnym pasku</option><option value="bottom">Na dolnym pasku</option></select></div>
+      ${GD_WINDOWS.map((w) => cbx('mm-gd-w-' + w.id, `${w.icon} ${w.name}`)).join('')}
+      ${cbx('mm-gd-auto', 'Nowo otwarte okno od razu się wysuwa')}
+      ${cbx('mm-gd-outside', 'Klik obok (np. w mapę) chowa okno')}
+      <div class="mm-hint">Okna znikają z mapy, a na pasku pojawiają się ich zakładki (obok zakładek Lootloga) –
+        klik wysuwa okno, ponowny chowa. Okna otwierasz i zamykasz jak dotąd w grze.</div>`;
     const q = (s) => el.querySelector(s);
     const sync = () => {
       q('#mm-rl-on').checked = !!cfg.enabled;
       const has = !!document.querySelector('.relogger-window');
       q('.mm-rl-state').textContent = !cfg.enabled ? '' : has ? 'Okno przelogowania jest przypięte do paska.' : 'Okno przelogowania nie jest teraz otwarte w grze.';
+      q('.mm-gd-pos').value = cfg.pos === 'bottom' ? 'bottom' : 'top';
+      q('#mm-gd-auto').checked = cfg.autoOpen !== false;
+      q('#mm-gd-outside').checked = cfg.outsideClose !== false;
+      for (const w of GD_WINDOWS) q('#mm-gd-w-' + w.id).checked = !cfg.windows || cfg.windows[w.id] !== false;
     };
     q('#mm-rl-on').addEventListener('change', (e) => { cfg.enabled = e.target.checked; saveAddons(); relogDock.refresh(); sync(); });
+    const gdChanged = () => { saveAddons(); gameDock.refresh(); sync(); };
+    q('.mm-gd-pos').addEventListener('change', (e) => { cfg.pos = e.target.value; gdChanged(); });
+    q('#mm-gd-auto').addEventListener('change', (e) => { cfg.autoOpen = e.target.checked; gdChanged(); });
+    q('#mm-gd-outside').addEventListener('change', (e) => { cfg.outsideClose = e.target.checked; gdChanged(); });
+    for (const w of GD_WINDOWS) {
+      q('#mm-gd-w-' + w.id).addEventListener('change', (e) => { cfg.windows = Object.assign({}, cfg.windows, { [w.id]: e.target.checked }); gdChanged(); });
+    }
     sync();
     return { el, sync };
   }
@@ -6460,13 +6902,14 @@
     { id: 'loot', name: 'Klepanie', icon: '🔨', desc: 'Panel łupów z tytanów – klik wysyła na czat grupy', build: buildLootPane },
     { id: 'aura', name: 'Neony', icon: '💫', desc: 'Neonowa sylwetka, krąg i efekty wokół postaci', build: buildAuraPane },
     { id: 'party', name: 'Grupa', icon: '👥', desc: 'Rozwiązywanie grupy i zapraszanie klawiszem V', build: buildPartyPane },
-    { id: 'relog', name: 'RelogWindow', icon: '🔁', desc: 'Outfity postaci do przelogowania na górnym pasku', build: buildRelogPane },
+    { id: 'relog', name: 'Better Game', icon: '🔁', desc: 'Przelogowanie na pasku + okna gry (Gracze na mapie, Minutnik) jako zakładki', build: buildRelogPane },
     { id: 'rewards', name: 'Nagrody +', icon: '🎁', desc: 'Darmowe nagrody i pakiety jednym kliknięciem', build: buildRewardsPane },
     { id: 'aot', name: 'AoT', icon: '⚔', desc: 'Okno walki z tytanem: zdrowie, klątwy, umiejętności', build: buildAotPane },
     { id: 'first', name: 'Kto pierwszy', icon: '🥇', desc: 'Kolejność wejścia graczy na mapę', build: buildFirstPane },
     { id: 'split', name: 'Podział grup', icon: '🧮', desc: 'Dzieli graczy z mapy na wyrównane grupy', build: buildSplitPane },
     { id: 'wheel', name: 'Koło losu', icon: '🎡', desc: 'Losowanie osoby spośród graczy z mapy', build: buildWheelPane },
     { id: 'trade', name: 'Handel', icon: '💰', desc: 'Ogłoszenia przedmiotów na Discordzie', build: buildTradePane },
+    { id: 'llw', name: 'Better LL Window', icon: '🗂', desc: 'Pływające okna Lootloga jako zakładki na pasku', build: buildLlwPane },
   ];
 
   let contentEl = null;
@@ -6803,7 +7246,7 @@
         // dodatki – każdy w osobnym try, żeby błąd jednego nie zatrzymał pozostałych
         // (wyłączone przełącznikiem w oknie – pomijamy; Notyfikator sprawdza to sam na końcu pliku)
         [['colossus', colossus], ['loot', lootPanel], ['aura', auras], ['party', partyAddon], ['relog', relogDock],
-          ['rewards', rewardsAddon], ['aot', aot], ['first', firstAddon], ['trade', tradeAddon]].forEach(([id, a]) => {
+          ['rewards', rewardsAddon], ['aot', aot], ['first', firstAddon], ['trade', tradeAddon], ['llw', llwAddon]].forEach(([id, a]) => {
           if (!addonOn(id)) return;
           try { a.start(); } catch (e) { console.warn('[Dyktator manager] dodatek nie wystartował', e); }
         });
