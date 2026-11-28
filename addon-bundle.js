@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dyktator manager – Margonem
 // @namespace    moj-motyw-margonem
-// @version      6.20.2
+// @version      6.23.0
 // @description  Ciemny motyw dla nowego interfejsu Margonem (wybór koloru, układ HUD) + dodatki: wołacz na kolosy, notyfikator łupów (efekty animacji – Majcin), klepanie łupów z tytanów. Ustawienia w oknie gry (przycisk na pasku lub Alt+T).
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -710,7 +710,8 @@
   /* ========== Brązowe „wypustki” dolnego paska (2. rząd przycisków) – w kolorze motywu ========== */
   html.mm-on .interface-layer .positioner.bottom .bg-additional-widget-left,
   html.mm-on .interface-layer .positioner.bottom .bg-additional-widget-right {
-    filter: var(--mm-tint) brightness(.55);
+    /* grafika gry z łukiem („trójkąt” nad drugim rzędem przycisków) – chowamy, jak gra w lekkim interfejsie */
+    background: none !important; filter: none !important;
   }
 
   /* ========== Okna ========== */
@@ -2317,6 +2318,61 @@
     border-left: 1px solid var(--mm-border-soft, rgba(224,163,58,.3)); border-radius: 0 4px 4px 0;
   }
   .relogger-window.mm-rl-docked > .mm-rl-toggle:hover { color: #fff; background: color-mix(in srgb, var(--mm-accent, #e0a33a) 22%, transparent); }
+  /* zwinięte: postacie stoją wprost na pasku – bez ramki i tła, na całą wysokość paska */
+  html .border-window.relogger-window.mm-rl-docked:not(.mm-rl-open) > .border-image { display: none !important; }
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) > .content { padding: 0 14px 0 0 !important; }
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) > .content { align-items: flex-end !important; }
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger,
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .inner-content,
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__characters { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+  /* postacie stoją stopami na dolnej krawędzi paska i są powiększone do jego wysokości */
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__char-group.active { align-items: flex-end !important; }
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__one-character {
+    margin: 0 1px !important; zoom: var(--mm-rl-zoom, 1);
+  }
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__one-character .mm-tw-badge { zoom: calc(1 / var(--mm-rl-zoom, 1)); }
+  /* cała postać zamiast górnych 28 px pierwszej klatki (rozmiar klatki liczony z arkusza outfitu) */
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .img-avatar-correct[data-mm-full] {
+    width: var(--mm-fw) !important; height: var(--mm-fh) !important; background-position: 0 0 !important; background-size: auto !important;
+  }
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__one-character,
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__one-character .table-img-avatar,
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__one-character .table-cell-img-avatar { height: auto !important; width: auto !important; }
+  /* nic nie ucinamy – głowy postaci mogą wystawać ponad przyciski */
+  .relogger-window.mm-rl-docked:not(.mm-rl-open),
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) > .content,
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .inner-content,
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger,
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__characters,
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) .relogger__char-group.active { overflow: visible !important; }
+  .relogger-window.mm-rl-docked:not(.mm-rl-open) > .mm-rl-toggle {
+    top: 0; right: 0; width: 12px; height: var(--mm-rl-h); border: 0; border-radius: 3px;
+    font: bold 15px/1 Arial, sans-serif; color: var(--mm-text-dim, #b9b2a5); text-shadow: 0 1px 2px #000;
+  }
+
+  /* Today Work – licznik aktywności na postaci i dymek z listą */
+  .mm-tw-host { position: relative !important; }
+  .mm-tw-badge {
+    position: absolute; right: -2px; top: 1px; min-width: 13px; height: 13px; padding: 0 3px; box-sizing: border-box;
+    border-radius: 7px; font: normal bold 9px/13px Arial, sans-serif; text-align: center; color: #fff; pointer-events: none; z-index: 3;
+    background: var(--mm-accent, #e0a33a); box-shadow: 0 0 0 1px rgba(0,0,0,.85), 0 0 6px var(--mm-glow, rgba(224,163,58,.5));
+  }
+  .mm-tw-badge.mm-tw-ok { background: #3f9a4a; box-shadow: 0 0 0 1px rgba(0,0,0,.85); }
+  html.mm-tw-hover .tip-wrapper { display: none !important; }
+  #mm-tw-tip {
+    position: fixed; z-index: 2147483000; max-width: 300px; min-width: 170px; padding: 9px 12px; box-sizing: border-box;
+    pointer-events: none; text-align: center; font: 12px/1.35 Arial, sans-serif; color: #e8e2d6;
+    background: color-mix(in srgb, var(--mm-bg, #141416) 94%, transparent);
+    border: 1px solid var(--mm-border, #6b5a3a); border-radius: calc(var(--mm-radius, 6px) * .8);
+    box-shadow: 0 0 0 1px rgba(0,0,0,.85), inset 0 0 0 1px rgba(255,255,255,.06), 0 6px 18px rgba(0,0,0,.6);
+  }
+  #mm-tw-tip .mm-tw-nick { font-weight: bold; color: #fff; }
+  #mm-tw-tip .mm-tw-lvl { color: var(--mm-text-dim, #b9b2a5); margin-bottom: 7px; }
+  #mm-tw-tip .mm-tw-h { font-weight: bold; color: var(--mm-accent, #e0a33a); margin-bottom: 2px; }
+  #mm-tw-tip .mm-tw-it { text-align: left; }
+  #mm-tw-tip .mm-tw-it.mm-tw-done { color: #888; text-decoration: line-through; }
+  #mm-tw-tip .mm-tw-ok { color: #7fd38a; }
+  #mm-tw-tip .mm-tw-none { color: #999; font-size: 11px; }
 
   /* =====================================================================
      Nagrody + – okno „Nagrody do odebrania” i ciche sprawdzanie kalendarza
@@ -3602,10 +3658,15 @@
   const AURA_SERVER = (() => { try { return atob('2VGZuMncltmcvdnLyIzdhpmeyBnL5JXdh1icvRXY0tWek9yL6MHc0RHa'.split('').reverse().join('')); } catch (e) { return ''; } })();
 
   const ADDON_DEFAULTS = {
-    // główne przełączniki dodatków (kafelki w oknie) – wyłączony dodatek nie startuje po odświeżeniu gry
+    // główne przełączniki dodatków (kafelki w oknie) – wyłączony dodatek nie startuje po odświeżeniu gry.
+    // Na start wszystkie wyłączone – każdy włącza sobie, co chce (zapisane wybory zostają).
     enabled: {
-      colossus: true, notif: true, loot: true, aura: true, party: true, relog: true,
-      rewards: true, aot: true, first: true, split: true, wheel: true, trade: true, llw: true,
+      colossus: false, notif: false, loot: false, aura: false, party: false, relog: false,
+      rewards: false, aot: false, first: false, split: false, wheel: false, trade: false, llw: false, today: false,
+    },
+    today: {               // Today Work – aktywności przy postaciach w oknie przelogowania
+      badge: true,         // licznik „ile zostało” na outficie
+      showDone: false,     // w dymku pokazuj też zrobione (przekreślone)
     },
     llw: {
       pos: 'top',          // 'top' = górny pasek, 'bottom' = dolny pasek
@@ -3631,6 +3692,7 @@
     },
     relog: {               // dodatek „Better Game” (dawniej RelogWindow)
       enabled: true,       // przypinaj okno przelogowania gry do górnego paska (same outfity + strzałka)
+      footAdj: 0,          // ręczna poprawka wysokości postaci na pasku w px (0 = samo dopasowanie do belki)
       pos: 'top',          // zakładki okien gry: 'top' = górny pasek, 'bottom' = dolny
       windows: { players: true, timer: true }, // Gracze na mapie, Minutnik
       autoOpen: true,      // nowo otwarte okno od razu się wysuwa
@@ -3708,7 +3770,7 @@
   }
   let addons = loadAddons();
   const saveAddons = () => store.set(ADDONS_KEY, addons);
-  const addonOn = (id) => addons.enabled[id] !== false;
+  const addonOn = (id) => addons.enabled[id] === true;
   // stan przełączników z chwili wejścia do gry – do komunikatu „odśwież grę”
   const ADDONS_ON_AT_START = Object.assign({}, addons.enabled);
 
@@ -4833,22 +4895,77 @@
       const top = document.querySelector('.interface-layer > .positioner.top');
       const bar = (top && top.querySelector(':scope > .bg')) || top;
       const br = bar ? bar.getBoundingClientRect() : { top: 0, height: 44, bottom: 44 };
-      let right = 0;
+      let right = 0, btnTop = Infinity, btnBottom = -Infinity;
       for (const b of document.querySelectorAll('.interface-layer .positioner.top .widget-button')) {
         const r = b.getBoundingClientRect();
-        if (r.width > 0 && r.left < innerWidth / 2 && r.top < br.bottom) right = Math.max(right, r.right);
+        if (r.width > 0 && r.left < innerWidth / 2 && r.top < br.bottom) {
+          right = Math.max(right, r.right); btnTop = Math.min(btnTop, r.top); btnBottom = Math.max(btnBottom, r.bottom);
+        }
       }
-      const h = Math.max(30, Math.round((br.height || 44) - 6));
+      // zwinięte: postacie na całą wysokość paska (równo z belką); rozwinięte: ramka z lekkim odstępem
+      const pad = open ? 3 : 0;
+      const h = Math.max(30, Math.round((br.height || 44) - pad * 2));
       win.style.setProperty('--mm-rl-left', Math.round((right || 10) + 12) + 'px');
-      win.style.setProperty('--mm-rl-top', Math.round((br.top || 0) + 3) + 'px');
+      win.style.setProperty('--mm-rl-top', Math.round((br.top || 0) + pad) + 'px');
       win.style.setProperty('--mm-rl-h', h + 'px');
+      // zwinięte: widoczna belka = wysokość przycisków paska (tło .bg bywa wyższe niż to, co widać),
+      // więc postacie stoją stopami na dolnej krawędzi przycisków, w naturalnym rozmiarze
+      if (!open && btnTop < btnBottom) {
+        const top = Math.max(0, Math.round(br.top || 0));
+        // stopy na dolnej krawędzi widocznej belki = dół tła paska (.bg); gdy tło wygląda dziwnie
+        // (wyżej niż przyciski albo dużo niżej) – 8 px pod przyciskami. Suwak = ręczna poprawka (0 = auto).
+        const bgOk = br.bottom >= btnBottom && br.bottom - btnBottom <= 24;
+        const line = bgOk ? br.bottom : btnBottom + 8;
+        const adj = Number.isFinite(+cfg().footAdj) ? +cfg().footAdj : 0;
+        const room = Math.max(24, Math.round(line + adj - top));
+        win.style.setProperty('--mm-rl-top', top + 'px');
+        win.style.setProperty('--mm-rl-h', room + 'px');
+        // za wysoka postać (wyszłaby poza ekran) – tylko pomniejszamy, nigdy nie powiększamy
+        const av = win.querySelector('.relogger__char-group.active .relogger__one-character');
+        if (av) {
+          const cur = parseFloat(win.style.getPropertyValue('--mm-rl-zoom')) || 1;
+          const nat = av.getBoundingClientRect().height / cur;
+          const z = nat > 4 ? Math.min(1, room / nat) : 1;
+          if (Math.abs(z - cur) > 0.01) win.style.setProperty('--mm-rl-zoom', z.toFixed(3));
+        }
+      }
+    }
+
+    // Gra pokazuje w avatarze tylko górne 28 px pierwszej klatki outfitu (div.img-avatar-correct, 32×28,
+    // tło = cały arkusz GIF 4×4 klatki). Wczytujemy arkusz, liczymy rozmiar klatki i pokazujemy całą postać.
+    const frameSize = {}; // url -> { w, h } | 'loading'
+    function fullBody(win) {
+      for (const el of win.querySelectorAll('.relogger__one-character .img-avatar-correct')) {
+        const m = /url\(["']?([^"')]+)["']?\)/.exec(el.style.backgroundImage || getComputedStyle(el).backgroundImage);
+        if (!m) continue;
+        const url = m[1];
+        const f = frameSize[url];
+        if (f && f !== 'loading') {
+          if (el.dataset.mmFull !== url) {
+            el.dataset.mmFull = url;
+            el.style.setProperty('--mm-fw', f.w + 'px');
+            el.style.setProperty('--mm-fh', f.h + 'px');
+          }
+        } else if (!f) {
+          frameSize[url] = 'loading';
+          const img = new Image();
+          img.onload = () => {
+            const w = Math.round(img.naturalWidth / 4), h = Math.round(img.naturalHeight / 4);
+            frameSize[url] = w > 4 && h > 4 ? { w, h } : null;
+            if (!frameSize[url]) delete frameSize[url];
+            update();
+          };
+          img.onerror = () => { delete frameSize[url]; };
+          img.src = url;
+        }
+      }
     }
 
     function undock(w) {
       w.classList.remove('mm-rl-docked', 'mm-rl-open');
       const t = w.querySelector(':scope > .mm-rl-toggle');
       if (t) t.remove();
-      ['--mm-rl-left', '--mm-rl-top', '--mm-rl-h'].forEach((p) => w.style.removeProperty(p));
+      ['--mm-rl-left', '--mm-rl-top', '--mm-rl-h', '--mm-rl-zoom'].forEach((p) => w.style.removeProperty(p));
     }
 
     function update() {
@@ -4866,8 +4983,9 @@
         t.addEventListener('click', (e) => { e.stopPropagation(); open = !open; update(); });
         win.appendChild(t);
       }
-      t.textContent = open ? '▴' : '▾';
+      t.textContent = open ? '▴' : '⋮';
       win.classList.toggle('mm-rl-open', open);
+      try { fullBody(win); } catch (e) { /* zostaje obrazek gry */ }
       place(win);
     }
 
@@ -4884,6 +5002,197 @@
         }, true);
       },
       refresh: update,
+    };
+  })();
+
+  /* ---------- TODAY WORK: dzisiejsze aktywności postaci przy outfitach w oknie przelogowania ----------
+     Gra wysyła listę obserwowanych aktywności dla wszystkich postaci konta ({ activities: { idPostaci: [{ id, isDone,
+     isAvailable }] }, tpl: [{ id, name, category, description }] } – moduł gry ActivityObserve). Czytamy ją z pakietów
+     serwera i z obiektu gry, pamiętamy na dzisiejszy dzień i pokazujemy: licznik na postaci + dymek z listą do zrobienia. */
+  const todayWork = (() => {
+    const KEY = 'mojMotyw.todayWork';
+    const cfg = () => addons.today;
+    const dayKey = () => { try { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' }); } catch (e) { return new Date().toDateString(); } };
+    let data = (() => {
+      const d = store.get(KEY);
+      const fresh = { day: dayKey(), list: {}, tpl: {} };
+      if (!d || typeof d !== 'object') return fresh;
+      // nazwy aktywności zostają, stan „zrobione” jest ważny tylko danego dnia
+      return d.day === fresh.day ? { day: d.day, list: d.list || {}, tpl: d.tpl || {} } : Object.assign(fresh, { tpl: d.tpl || {} });
+    })();
+    let lastSig = '', inst = null, hover = null;
+
+    function ingest(o) {
+      if (!o || typeof o !== 'object' || !o.activities || typeof o.activities !== 'object' || Array.isArray(o.activities)) return false;
+      // { idPostaci: [ ... ] } – każda wartość musi być listą (inaczej to nie te dane, np. opakowanie { activities, tpl })
+      const vals = Object.values(o.activities);
+      if (!vals.length && !Array.isArray(o.tpl)) return false;
+      if (!vals.every((v) => Array.isArray(v))) return false;
+      if (data.day !== dayKey()) data = { day: dayKey(), list: {}, tpl: data.tpl };
+      for (const t of (Array.isArray(o.tpl) ? o.tpl : [])) {
+        if (t && t.id != null) data.tpl[t.id] = { name: String(t.name || ''), category: t.category };
+      }
+      for (const pid of Object.keys(o.activities)) {
+        const arr = o.activities[pid];
+        if (Array.isArray(arr)) data.list[pid] = arr.map((a) => ({ id: a.id, isDone: !!a.isDone, isAvailable: a.isAvailable !== false }));
+      }
+      const sig = JSON.stringify(data);
+      if (sig !== lastSig) { lastSig = sig; store.set(KEY, data); }
+      return true;
+    }
+
+    // pakiet serwera: szukamy obiektu { activities, tpl } do dwóch poziomów w głąb
+    function onPacket(p) {
+      if (typeof p === 'string') { if (p.indexOf('activities') < 0) return; try { p = JSON.parse(p); } catch (e) { return; } }
+      if (!p || typeof p !== 'object') return;
+      if (ingest(p)) return;
+      for (const v of Object.values(p)) {
+        if (!v || typeof v !== 'object') continue;
+        if (ingest(v)) continue;
+        for (const w of Object.values(v)) if (w && typeof w === 'object' && !Array.isArray(w)) ingest(w);
+      }
+    }
+    function hookPackets() {
+      const C = W.Engine && W.Engine.communication;
+      if (!C || C.__mmTw || typeof C.successData !== 'function') return;
+      const orig = C.successData;
+      C.successData = function (d) {
+        const r = orig.apply(this, arguments);
+        try { if (addonOn('today')) onPacket(d); } catch (e) { /* nie psujemy gry */ }
+        return r;
+      };
+      C.__mmTw = true;
+    }
+    // obiekt gry ActivityObserve (ma pola activityTpls i list) – szukamy go raz wśród pól Engine
+    function readGame() {
+      const E = W.Engine;
+      if (!E) return;
+      if (!inst) {
+        for (const k of Object.keys(E)) {
+          const v = E[k];
+          if (v && typeof v === 'object' && Array.isArray(v.activityTpls) && v.list && typeof v.list === 'object') { inst = v; break; }
+        }
+      }
+      if (inst && inst.activityTpls.length) ingest({ activities: inst.list, tpl: inst.activityTpls });
+    }
+
+    // postacie konta z gry (id, nick, poziom, profesja)
+    function chars() {
+      try {
+        const cl = W.Engine.characterList;
+        const list = cl.getCharactersByWorld(W.Engine.worldConfig.getWorldName()) || [];
+        return list.map((c) => ({ id: String(c.id), nick: c.nick || c.name || '', lvl: c.lvl || c.level || '', prof: c.prof || '' }));
+      } catch (e) { return []; }
+    }
+    // gra tworzy outfity funkcją characterList.createCharacterAvatar – zapisujemy przy nich id postaci
+    function hookAvatars() {
+      const cl = W.Engine && W.Engine.characterList;
+      if (!cl || cl.__mmTw || typeof cl.createCharacterAvatar !== 'function') return;
+      const orig = cl.createCharacterAvatar;
+      cl.createCharacterAvatar = function (c) {
+        const r = orig.apply(this, arguments);
+        try { const el = r && (r.nodeType ? r : r[0]); if (el && c && c.id != null) el.dataset.mmCid = c.id; } catch (e) { /* ignore */ }
+        return r;
+      };
+      cl.__mmTw = true;
+    }
+    const avatars = () => [...document.querySelectorAll('.relogger-window .relogger__char-group.active .relogger__one-character')];
+    // która postać to ten outfit: zapisane id, potem nick w atrybutach/tekście, na końcu kolejność na liście
+    function charOf(el, list) {
+      if (el.dataset.mmCid) return list.find((c) => c.id === String(el.dataset.mmCid)) || { id: String(el.dataset.mmCid), nick: '', lvl: '', prof: '' };
+      const txt = [el, ...el.querySelectorAll('*')].map((n) => [...n.attributes].map((a) => a.value).join(' ') + ' ').join(' ') + ' ' + el.textContent;
+      const byNick = list.filter((c) => c.nick && txt.indexOf(c.nick) >= 0).sort((a, b) => b.nick.length - a.nick.length)[0];
+      if (byNick) return byNick;
+      return list[avatars().indexOf(el)] || null;
+    }
+
+    function cleanName(s) {
+      return String(s || '')
+        .replace(/\[([^\]|]*)\|([^\]]*)\]/g, '$1') // wariant męski/żeński -> pierwszy
+        .replace(/\[\/?[^\]]*\]/g, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+    }
+    function todo(pid) {
+      const arr = data.day === dayKey() ? data.list[pid] : null;
+      if (!arr) return null;
+      const items = arr.map((a) => ({ name: cleanName((data.tpl[a.id] || {}).name) || `Aktywność #${a.id}`, done: a.isDone || !a.isAvailable }));
+      return { left: items.filter((i) => !i.done), done: items.filter((i) => i.done) };
+    }
+
+    function badges() {
+      const on = addonOn('today') && cfg().badge !== false;
+      const list = on ? chars() : [];
+      for (const el of avatars()) {
+        let b = el.querySelector(':scope > .mm-tw-badge');
+        const c = on && charOf(el, list);
+        const t = c && todo(c.id);
+        if (!t) { if (b) b.remove(); el.classList.remove('mm-tw-host'); continue; }
+        if (!b) { b = document.createElement('i'); b.className = 'mm-tw-badge'; el.appendChild(b); }
+        el.classList.add('mm-tw-host');
+        b.classList.toggle('mm-tw-ok', !t.left.length);
+        b.textContent = t.left.length ? String(t.left.length) : '✓';
+      }
+    }
+
+    const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    function tipHtml(c) {
+      const t = todo(c.id);
+      let h = `<div class="mm-tw-nick">${esc(c.nick || 'Postać')}</div>`;
+      if (c.lvl) h += `<div class="mm-tw-lvl">Lvl: ${esc(c.lvl)}${esc(c.prof)}</div>`;
+      h += '<div class="mm-tw-h">Aktywności:</div>';
+      if (!t) return h + '<div class="mm-tw-none">Brak danych – zaloguj się raz tą postacią<br>albo dodaj aktywności do obserwowanych.</div>';
+      if (!t.left.length && !(cfg().showDone && t.done.length)) return h + '<div class="mm-tw-ok">Na dziś wszystko zrobione ✓</div>';
+      h += t.left.map((i) => `<div class="mm-tw-it">- ${esc(i.name)}</div>`).join('');
+      if (cfg().showDone) h += t.done.map((i) => `<div class="mm-tw-it mm-tw-done">- ${esc(i.name)}</div>`).join('');
+      return h;
+    }
+    function tipEl() {
+      let t = document.getElementById('mm-tw-tip');
+      if (!t) { t = document.createElement('div'); t.id = 'mm-tw-tip'; document.body.appendChild(t); }
+      return t;
+    }
+    function showTip(el) {
+      const c = charOf(el, chars());
+      if (!c) return hideTip();
+      hover = el;
+      document.documentElement.classList.add('mm-tw-hover');
+      const t = tipEl();
+      t.innerHTML = tipHtml(c);
+      t.style.display = 'block';
+      const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+      let x = Math.round(r.left + r.width / 2 - w / 2), y = Math.round(r.bottom + 6);
+      if (y + h > innerHeight - 4) y = Math.round(r.top - h - 6);
+      x = Math.max(4, Math.min(innerWidth - w - 4, x));
+      t.style.left = x + 'px'; t.style.top = Math.max(4, y) + 'px';
+    }
+    function hideTip() {
+      hover = null;
+      document.documentElement.classList.remove('mm-tw-hover');
+      const t = document.getElementById('mm-tw-tip');
+      if (t) t.style.display = 'none';
+    }
+
+    function tick() {
+      hookPackets();
+      hookAvatars();
+      readGame();
+      badges();
+      if (hover && (!document.contains(hover) || !addonOn('today'))) hideTip();
+      else if (hover) showTip(hover); // dane mogły dojść w trakcie
+    }
+
+    return {
+      start() {
+        tick();
+        setInterval(() => { try { tick(); } catch (e) { /* ignore */ } }, 1000);
+        document.addEventListener('mouseover', (e) => {
+          const el = e.target && e.target.closest && e.target.closest('.relogger-window .relogger__one-character');
+          if (el === hover) return;
+          if (el && addonOn('today')) showTip(el); else if (hover) hideTip();
+        }, true);
+      },
+      refresh: () => { try { badges(); } catch (e) { /* ignore */ } },
+      ingest,
+      debug: () => ({ day: data.day, chars: chars(), list: data.list, tpl: data.tpl, foundGameObject: !!inst }),
     };
   })();
 
@@ -6784,8 +7093,11 @@
       <div class="mm-h">Przelogowanie (RelogWindow)</div>
       ${cbx('mm-rl-on', 'Przypnij okno przelogowania do górnego paska')}
       <div class="mm-hint mm-rl-state"></div>
-      <div class="mm-hint">Na pasku, za przyciskami, widać same outfity postaci – kliknięcie przelogowuje jak w oknie gry.
-        Strzałka ▾ rozwija listę światów i przycisk „Wyloguj”, kliknięcie obok – zwija.<br>
+      <div class="mm-row">Poprawka wysokości postaci <input type="range" class="mm-rl-foot" min="-15" max="15" step="1">
+        <span class="mm-rl-foot-v"></span></div>
+      <div class="mm-hint">Postacie same stają na dolnej krawędzi paska. Suwak tylko na wypadek, gdyby u Ciebie wypadły o włos obok.</div>
+      <div class="mm-hint">Na pasku, za przyciskami, stoją same outfity postaci (bez ramki, równo z paskiem) – kliknięcie przelogowuje jak w oknie gry.
+        Kropki ⋮ rozwijają listę światów i przycisk „Wyloguj”, kliknięcie obok – zwija.<br>
         Jeśli okna nie ma, otwórz raz „Okno przelogowywania” w grze – dodatek sam je przypnie.</div>
       <div class="mm-h">Okna gry jako zakładki</div>
       <div class="mm-row">Zakładki okien <select class="mm-select mm-gd-pos">
@@ -6798,6 +7110,9 @@
     const q = (s) => el.querySelector(s);
     const sync = () => {
       q('#mm-rl-on').checked = !!cfg.enabled;
+      const ft = Number.isFinite(+cfg.footAdj) ? +cfg.footAdj : 0;
+      q('.mm-rl-foot').value = ft;
+      q('.mm-rl-foot-v').textContent = ft === 0 ? 'auto' : (ft > 0 ? '+' : '') + ft + ' px';
       const has = !!document.querySelector('.relogger-window');
       q('.mm-rl-state').textContent = !cfg.enabled ? '' : has ? 'Okno przelogowania jest przypięte do paska.' : 'Okno przelogowania nie jest teraz otwarte w grze.';
       q('.mm-gd-pos').value = cfg.pos === 'bottom' ? 'bottom' : 'top';
@@ -6806,6 +7121,9 @@
       for (const w of GD_WINDOWS) q('#mm-gd-w-' + w.id).checked = !cfg.windows || cfg.windows[w.id] !== false;
     };
     q('#mm-rl-on').addEventListener('change', (e) => { cfg.enabled = e.target.checked; saveAddons(); relogDock.refresh(); sync(); });
+    // suwak działa na żywo (postacie przesuwają się od razu), zapis po puszczeniu
+    q('.mm-rl-foot').addEventListener('input', (e) => { cfg.footAdj = +e.target.value; relogDock.refresh(); sync(); });
+    q('.mm-rl-foot').addEventListener('change', () => saveAddons());
     const gdChanged = () => { saveAddons(); gameDock.refresh(); sync(); };
     q('.mm-gd-pos').addEventListener('change', (e) => { cfg.pos = e.target.value; gdChanged(); });
     q('#mm-gd-auto').addEventListener('change', (e) => { cfg.autoOpen = e.target.checked; gdChanged(); });
@@ -6813,6 +7131,28 @@
     for (const w of GD_WINDOWS) {
       q('#mm-gd-w-' + w.id).addEventListener('change', (e) => { cfg.windows = Object.assign({}, cfg.windows, { [w.id]: e.target.checked }); gdChanged(); });
     }
+    sync();
+    return { el, sync };
+  }
+
+  function buildTodayPane() {
+    const cfg = addons.today;
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <div class="mm-h">Today Work</div>
+      ${cbx('mm-tw-badge', 'Licznik aktywności do zrobienia na postaci')}
+      ${cbx('mm-tw-done', 'W dymku pokazuj też zrobione (przekreślone)')}
+      <div class="mm-hint">Najedź na postać w oknie przelogowania (na pasku z Better Game) – dymek pokaże nick, poziom
+        i dzisiejsze aktywności, których jeszcze nie zrobiłeś. Zrobione same znikają z listy.<br>
+        Lista to aktywności, które obserwujesz w grze (okno „Aktywności” → obserwuj). Dane postaci pojawiają się,
+        gdy gra je przyśle – zwykle po zalogowaniu; ✓ na postaci = na dziś wszystko zrobione.</div>`;
+    const q = (s) => el.querySelector(s);
+    const sync = () => {
+      q('#mm-tw-badge').checked = cfg.badge !== false;
+      q('#mm-tw-done').checked = !!cfg.showDone;
+    };
+    q('#mm-tw-badge').addEventListener('change', (e) => { cfg.badge = e.target.checked; saveAddons(); todayWork.refresh(); });
+    q('#mm-tw-done').addEventListener('change', (e) => { cfg.showDone = e.target.checked; saveAddons(); });
     sync();
     return { el, sync };
   }
@@ -7089,6 +7429,7 @@
     { id: 'wheel', name: 'Koło losu', icon: '🎡', desc: 'Losowanie osoby spośród graczy z mapy', build: buildWheelPane },
     { id: 'trade', name: 'Handel', icon: '💰', desc: 'Ogłoszenia przedmiotów na Discordzie', build: buildTradePane },
     { id: 'llw', name: 'Better LL Window', icon: '🗂', desc: 'Pływające okna Lootloga jako zakładki na pasku', build: buildLlwPane },
+    { id: 'today', name: 'Today Work', icon: '📋', desc: 'Dzisiejsze aktywności do zrobienia przy postaciach na pasku przelogowania', build: buildTodayPane },
   ];
 
   let contentEl = null;
@@ -7428,7 +7769,7 @@
         // dodatki – każdy w osobnym try, żeby błąd jednego nie zatrzymał pozostałych
         // (wyłączone przełącznikiem w oknie – pomijamy; Notyfikator sprawdza to sam na końcu pliku)
         [['colossus', colossus], ['loot', lootPanel], ['aura', auras], ['party', partyAddon], ['relog', relogDock],
-          ['rewards', rewardsAddon], ['aot', aot], ['first', firstAddon], ['trade', tradeAddon], ['llw', llwAddon]].forEach(([id, a]) => {
+          ['rewards', rewardsAddon], ['aot', aot], ['first', firstAddon], ['trade', tradeAddon], ['llw', llwAddon], ['today', todayWork]].forEach(([id, a]) => {
           if (!addonOn(id)) return;
           try { a.start(); } catch (e) { console.warn('[Dyktator manager] dodatek nie wystartował', e); }
         });
@@ -42988,8 +43329,9 @@
       let v = typeof GM_getValue === 'function' ? GM_getValue('mojMotyw.addons') : null;
       if (v === undefined || v === null) v = localStorage.getItem('mojMotyw.addons');
       if (typeof v === 'string') v = JSON.parse(v);
-      return !!(v && v.enabled && v.enabled.notif === false);
-    } catch (e) { return false; }
+      // domyślnie wyłączony – startuje tylko po włączeniu kafelka (enabled.notif === true)
+      return !(v && v.enabled && v.enabled.notif === true);
+    } catch (e) { return true; }
   })();
   if (lnfxOff) { /* wyłączony – nie startujemy */ }
   else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startLnfx);
